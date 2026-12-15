@@ -65,3 +65,39 @@ python -m Forecast_Net.month_end_stock --source <export of pharma_test.frctest.s
 ```
 
 If you forget, production stops with a clear message instead of forecasting on stale stock.
+
+## Update: stock source switched to sales_forecast_input_v2 (15 Dec 2026, later the same day)
+`data/month_end_stock.csv` is now built from the v2 view (`data/dw_exports/sales_forecast_input_v2.csv`).
+v1 file kept as `data/month_end_stock_v1_2026-12-15.csv`.
+
+**v2 vs v1 feed check:**
+- Sales, free qty, value, primary sales and distributor stock: identical on all 116,226 shared rows.
+- Warehouse stock: identical on 96.5 % of rows; v2 is 0.1–1 % lower per month. v2 checks expiry
+  against the month-end stock date instead of the month start, and now counts no-expiry batches.
+  Rebuilding v2 from raw SAP stock gives the same totals in every month.
+- v2 drops 1,570 products with no sales or stock ever; those rows were all zero. Coverage of
+  forecast products is 100 % with both files.
+
+**Forecast results (WAPE %):**
+
+| Check | No stock | v1 stock | v2 stock |
+|---|---|---|---|
+| Dev M+1 (12 origins) | 23.32 | 22.99 (8/12 better) | **22.95** (10/12 better) |
+| Dev M+2 | 25.55 | 25.47 | **25.38** |
+| Final Aug-26 (M+1) | 22.62 | 22.64 | 22.81 |
+| Final Sep-26 (M+2) | 30.26 | 28.87 | 29.26 |
+| November 2026 (M+1) | 27.77 | **27.64** | 27.91 |
+
+**Result:** mixed. v2 is best on the 12-month dev check and worst on the three single months. All
+differences are under 0.4 points. v2 is kept because it is the feed the monthly Databricks job
+produces, so training and monthly inputs stay on one definition. December 2026 decides it. To go back
+to v1 stock, copy `data/month_end_stock_v1_2026-12-15.csv` (and its `.json`) over
+`data/month_end_stock.csv` and re-run production.
+
+**Runs:**
+- Final check: `final_202607_20261215T095949_beb44f`
+- Production: `production_202610_20261215T100107_92e592` (published). The v1-stock pointer is saved as
+  `production/latest_month_end_v1_2026-12-15.json`.
+
+**Monthly routine** now uses the v2 snapshot table:
+`python -m Forecast_Net.month_end_stock --source <export of pharma_test.frctest.sales_forecast_input_latest>`

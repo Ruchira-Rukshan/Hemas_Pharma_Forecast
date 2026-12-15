@@ -42,7 +42,7 @@
     "lgbm_c": 26.486
   },
   "dev_run": "/home/claude/proj/repo/Forecast_Net/outputs/dev/dev_202607_20261126T080041_2d4c8f",
-  "created_at_utc": "2026-12-15T07:31:31.263968+00:00",
+  "created_at_utc": "2026-12-15T10:01:58.621447+00:00",
   "data": {
     "sales_file": "/home/claude/proj/repo/data/sales.csv",
     "sales_sha256": "126d737d4b037f5d98b3b5a3e93f56b2ce4a0117c2869200f4934e5e9d3f6a3a",
@@ -219,8 +219,11 @@
       "stock_end_cover"
     ],
     "horizons": "M+1, M+2 only (M+3..M+6 unchanged)",
-    "input": "data/month_end_stock.csv from Databricks sales_forecast_input (python -m Forecast_Net.month_end_stock)",
-    "dev_ab": {
+    "input": "data/month_end_stock.csv built from Databricks pharma_test.frctest.sales_forecast_input_v2 (python -m Forecast_Net.month_end_stock --source <v2 export>)",
+    "experiments": "EXPERIMENTS_DW_FEATURES_2026-12-15.md (E1)",
+    "blend": "re-chosen in dev A/B, unchanged",
+    "previous_config_backup": "outputs/selected_config_before_month_end_2026-12-15.json",
+    "dev_ab_v1_source": {
       "origins": [
         202507,
         202508,
@@ -281,8 +284,84 @@
         }
       ]
     },
-    "experiments": "EXPERIMENTS_DW_FEATURES_2026-12-15.md (E1)",
-    "blend": "re-chosen in dev A/B, unchanged",
-    "previous_config_backup": "outputs/selected_config_before_month_end_2026-12-15.json"
+    "dev_ab": {
+      "source": "sales_forecast_input_v2",
+      "origins": [
+        202507,
+        202508,
+        202509,
+        202510,
+        202511,
+        202512,
+        202601,
+        202602,
+        202603,
+        202604,
+        202605,
+        202606
+      ],
+      "cutoff": 202607,
+      "table": [
+        {
+          "horizon": "M+1",
+          "A_current (frozen w)": 23.316,
+          "B_new (best w)": 22.945,
+          "B chosen w": 1.0,
+          "origins B better": "10/12"
+        },
+        {
+          "horizon": "M+2",
+          "A_current (frozen w)": 25.55,
+          "B_new (best w)": 25.38,
+          "B chosen w": 1.0,
+          "origins B better": "8/11"
+        },
+        {
+          "horizon": "M+3",
+          "A_current (frozen w)": 26.557,
+          "B_new (best w)": 26.557,
+          "B chosen w": 0.8,
+          "origins B better": "0/10"
+        },
+        {
+          "horizon": "M+4",
+          "A_current (frozen w)": 27.432,
+          "B_new (best w)": 27.432,
+          "B chosen w": 0.8,
+          "origins B better": "0/9"
+        },
+        {
+          "horizon": "M+5",
+          "A_current (frozen w)": 28.277,
+          "B_new (best w)": 28.277,
+          "B chosen w": 0.8,
+          "origins B better": "0/8"
+        },
+        {
+          "horizon": "M+6",
+          "A_current (frozen w)": 28.91,
+          "B_new (best w)": 28.91,
+          "B chosen w": 0.8,
+          "origins B better": "0/7"
+        }
+      ]
+    },
+    "switched_to_v2": {
+      "date": "2026-12-15",
+      "final_check_v1": {
+        "M+1": 22.64,
+        "M+2": 28.87
+      },
+      "final_check_v2": {
+        "M+1": 22.81,
+        "M+2": 29.26
+      },
+      "november_M+1": {
+        "no_stock": 27.77,
+        "v1": 27.64,
+        "v2": 27.91
+      },
+      "v1_stock_backup": "data/month_end_stock_v1_2026-12-15.csv"
+    }
   }
 }
