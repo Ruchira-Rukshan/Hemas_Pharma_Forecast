@@ -1,0 +1,69 @@
+# Ignore dataset files
+*.csv
+*.xlsx
+*.xls
+*.parquet
+
+# JSON rules - ignore generated data json but preserve project configs
+backend/data/**/*.json
+!**/package.json
+!**/package-lock.json
+!**/tsconfig.json
+!backend/config/*.json
+!.env.example
+
+# Ignore data folders
+data/
+datasets/
+raw_data/
+
+# Ignore model files
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+
+# Ignore logs
+*.log
+
+# Ignore environment files
+.env
+venv/
+.env/
+ENV/
+
+# Mac system files
+.DS_Store
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+models/
+data/
+notebooks/Forecast_Model/catboost_info/
+reminder.txt
+# Forecast_Net: regenerable prepared files
+data/legacy_history_*.csv.gz
+data/legacy_history_*.csv.gz.json
+
+# Local archives, run artifacts and scratch work (not source)
+*.zip
+*.docx
+_incoming/
+artifacts/
+training_runs_local/
+scratch/
+evaluation_reports/
+diagnose.txt
+PACKAGE_MANIFEST.json
+Dashboard/public/steady_sku_analysis.html
+notebooks/Forecast_Model/*.py
+# Forecast_Net run outputs: keep only the frozen settings production needs
+Forecast_Net/outputs/*
+!Forecast_Net/outputs/selected_config.json
+!Forecast_Net/outputs/young_intervals.json

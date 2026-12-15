@@ -1,0 +1,288 @@
+{
+  "target_col": "Net_Sales_Qty",
+  "config_name": "lgbm_a",
+  "config": {
+    "learning_rate": 0.03,
+    "num_leaves": 31,
+    "min_data_in_leaf": 50,
+    "rounds": 600,
+    "extra_features": [
+      "wh_end_r",
+      "db_end_r",
+      "stock_end_cover"
+    ],
+    "extra_features_max_h": 2
+  },
+  "blend": {
+    "1": 1.0,
+    "2": 1.0,
+    "3": 0.8,
+    "4": 0.8,
+    "5": 0.8,
+    "6": 0.8
+  },
+  "dev_cutoff": 202607,
+  "dev_origins": [
+    202507,
+    202508,
+    202509,
+    202510,
+    202511,
+    202512,
+    202601,
+    202602,
+    202603,
+    202604,
+    202605,
+    202606
+  ],
+  "dev_mean_ai_wape_by_config": {
+    "lgbm_a": 26.423,
+    "lgbm_b": 26.449,
+    "lgbm_c": 26.486
+  },
+  "dev_run": "/home/claude/proj/repo/Forecast_Net/outputs/dev/dev_202607_20261126T080041_2d4c8f",
+  "created_at_utc": "2026-12-15T07:31:31.263968+00:00",
+  "data": {
+    "sales_file": "/home/claude/proj/repo/data/sales.csv",
+    "sales_sha256": "126d737d4b037f5d98b3b5a3e93f56b2ce4a0117c2869200f4934e5e9d3f6a3a",
+    "focus_file": "/home/claude/proj/repo/data/Master Data/FocusItemCodes.xlsx",
+    "focus_sha256": "264a47fa9a43e507d7a0defbc17b0226946b689cb67765f147293ca741b7a159",
+    "target_col": "Net_Sales_Qty",
+    "target_negative_rows_clipped_to_0": 880,
+    "cutoff": 202607,
+    "last_closed": 202610,
+    "closed_month_notes": [
+      "excluded open/current month(s) [202611] (today=2026-11-26)",
+      "last closed month = 202610 (volume 98% of prior 6-month median)"
+    ],
+    "focus_skus": 728,
+    "focus_skus_with_history": 727,
+    "focus_skus_without_history": [
+      612103
+    ],
+    "first_month": 202103,
+    "rows": 40070
+  },
+  "env": {
+    "python": "3.12.3",
+    "pandas": "3.0.6",
+    "numpy": "2.5.4",
+    "lightgbm": "4.7.0"
+  },
+  "rules": {
+    "intermittent_method": null,
+    "collapse_rule": null
+  },
+  "intervals": {
+    "quantiles": [
+      0.075,
+      0.925
+    ],
+    "table": [
+      {
+        "h": 1,
+        "group": "A",
+        "q_lo": -0.3250242258683431,
+        "q_hi": 0.4294362074215666
+      },
+      {
+        "h": 1,
+        "group": "B",
+        "q_lo": -0.3536441965645709,
+        "q_hi": 0.4418024551212955
+      },
+      {
+        "h": 1,
+        "group": "C",
+        "q_lo": -0.455202351030319,
+        "q_hi": 0.7033750000000004
+      },
+      {
+        "h": 2,
+        "group": "A",
+        "q_lo": -0.3792991496674047,
+        "q_hi": 0.44703631159659174
+      },
+      {
+        "h": 2,
+        "group": "B",
+        "q_lo": -0.5273403697108182,
+        "q_hi": 0.46606163342390294
+      },
+      {
+        "h": 2,
+        "group": "C",
+        "q_lo": -0.653587713582228,
+        "q_hi": 0.770274626496285
+      },
+      {
+        "h": 3,
+        "group": "A",
+        "q_lo": -0.39754803264722144,
+        "q_hi": 0.4742787434918877
+      },
+      {
+        "h": 3,
+        "group": "B",
+        "q_lo": -0.6245876729893545,
+        "q_hi": 0.49180201092302256
+      },
+      {
+        "h": 3,
+        "group": "C",
+        "q_lo": -0.7133482799583786,
+        "q_hi": 0.7680886221453533
+      },
+      {
+        "h": 4,
+        "group": "A",
+        "q_lo": -0.4280221087706816,
+        "q_hi": 0.4759003371546861
+      },
+      {
+        "h": 4,
+        "group": "B",
+        "q_lo": -0.7317918688379995,
+        "q_hi": 0.5256131446953297
+      },
+      {
+        "h": 4,
+        "group": "C",
+        "q_lo": -0.7831532283970447,
+        "q_hi": 0.8495583079035199
+      },
+      {
+        "h": 5,
+        "group": "A",
+        "q_lo": -0.4346427677565805,
+        "q_hi": 0.5213021791074415
+      },
+      {
+        "h": 5,
+        "group": "B",
+        "q_lo": -0.7618552179132686,
+        "q_hi": 0.5814105241573202
+      },
+      {
+        "h": 5,
+        "group": "C",
+        "q_lo": -0.8167458388738073,
+        "q_hi": 0.9520443844983588
+      },
+      {
+        "h": 6,
+        "group": "A",
+        "q_lo": -0.4591923830334024,
+        "q_hi": 0.5164667132325853
+      },
+      {
+        "h": 6,
+        "group": "B",
+        "q_lo": -0.8086450978151515,
+        "q_hi": 0.5653293317660016
+      },
+      {
+        "h": 6,
+        "group": "C",
+        "q_lo": -0.8246226686847251,
+        "q_hi": 1.059966393557423
+      }
+    ],
+    "dev_holdout_coverage": 0.8103
+  },
+  "v2_frozen_from": "dev diagnostics (origins 2025-07..2026-06)",
+  "demand_model": {
+    "clean_stockout_targets": true,
+    "meaning": "same frozen model, trained without stock-out target months (supply_monthly Hindsight_StockOut_Flag) -> forecasts demand, not sales",
+    "source": "dev A/B/C/D test, 12 origins 2025-07..2026-06, run 2026-11-30",
+    "dev_wape_normal_stock_months": {
+      "A_sales_model": 23.15,
+      "B_demand_model": 22.73
+    },
+    "dev_wape_all_months": {
+      "A_sales_model": 26.62,
+      "B_demand_model": 27.04
+    },
+    "dev_wape_recovery_months": {
+      "A_sales_model": 46.08,
+      "B_demand_model": 38.56
+    },
+    "dev_cells_B_beats_A_normal_months": "47/57",
+    "open_po_features": "tested (C, D), no gain -> not used"
+  },
+  "month_end_stock_model": {
+    "added": "2026-12-15",
+    "features": [
+      "wh_end_r",
+      "db_end_r",
+      "stock_end_cover"
+    ],
+    "horizons": "M+1, M+2 only (M+3..M+6 unchanged)",
+    "input": "data/month_end_stock.csv from Databricks sales_forecast_input (python -m Forecast_Net.month_end_stock)",
+    "dev_ab": {
+      "origins": [
+        202507,
+        202508,
+        202509,
+        202510,
+        202511,
+        202512,
+        202601,
+        202602,
+        202603,
+        202604,
+        202605,
+        202606
+      ],
+      "cutoff": 202607,
+      "table": [
+        {
+          "horizon": "M+1",
+          "A_current (frozen w)": 23.316,
+          "B_new (best w)": 22.992,
+          "B chosen w": 1.0,
+          "origins B better": "8/12"
+        },
+        {
+          "horizon": "M+2",
+          "A_current (frozen w)": 25.55,
+          "B_new (best w)": 25.467,
+          "B chosen w": 1.0,
+          "origins B better": "8/11"
+        },
+        {
+          "horizon": "M+3",
+          "A_current (frozen w)": 26.557,
+          "B_new (best w)": 26.584,
+          "B chosen w": 0.8,
+          "origins B better": "3/10"
+        },
+        {
+          "horizon": "M+4",
+          "A_current (frozen w)": 27.432,
+          "B_new (best w)": 27.442,
+          "B chosen w": 0.8,
+          "origins B better": "5/9"
+        },
+        {
+          "horizon": "M+5",
+          "A_current (frozen w)": 28.277,
+          "B_new (best w)": 28.228,
+          "B chosen w": 0.8,
+          "origins B better": "3/8"
+        },
+        {
+          "horizon": "M+6",
+          "A_current (frozen w)": 28.91,
+          "B_new (best w)": 29.019,
+          "B chosen w": 0.8,
+          "origins B better": "2/7"
+        }
+      ]
+    },
+    "experiments": "EXPERIMENTS_DW_FEATURES_2026-12-15.md (E1)",
+    "blend": "re-chosen in dev A/B, unchanged",
+    "previous_config_backup": "outputs/selected_config_before_month_end_2026-12-15.json"
+  }
+}

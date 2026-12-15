@@ -1,0 +1,10 @@
+{
+  "pharma_test.db1.long_xgboost": 7,
+  "pharma_test.db1.long_catboost": 7,
+  "pharma_test.db1.long_gru": 4,
+  "pharma_test.db1.medium_promo_heavy_xgboost": 5,
+  "pharma_test.db1.medium_promo_heavy_catboost": 5,
+  "pharma_test.db1.medium_stable_xgboost": 5,
+  "pharma_test.db1.medium_stable_catboost": 5,
+  "pharma_test.db1.medium_stable_random_forest": 5
+}
