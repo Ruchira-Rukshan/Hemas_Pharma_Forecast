@@ -38,12 +38,13 @@ DEFAULT_LEAD_MONTHS = 3
 EXCESS_MONTHS = 12          # position above Max + this many months of demand -> flag excess
 
 
-def lead_months(skus, root=C.ROOT) -> pd.Series:
-    lt = pd.read_csv(root / "data" / "lead_times_estimated.csv").set_index("ItemCode")
+def lead_months(skus, data_dir=None) -> pd.Series:
+    data_dir = data_dir or C.DATA_DIR
+    lt = pd.read_csv(data_dir / "lead_times_estimated.csv").set_index("ItemCode")
     est = np.ceil(lt["Contract_to_GRN_Median_Days"] / 30.4)
     out = pd.Series(est.reindex(skus).values, index=skus)
     src = pd.Series(np.where(out.notna(), "estimate", "default"), index=skus)
-    master = root / "data" / "lead_time_master.csv"
+    master = data_dir / "lead_time_master.csv"
     if master.exists():
         m = pd.read_csv(master).set_index("ItemCode")["Lead_Time_Months"]
         has = out.index.isin(m.index)
@@ -109,7 +110,7 @@ def compute(fc: pd.DataFrame, sales: pd.DataFrame, raw_dir: Path, months: list[s
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--origin", type=int, default=None)
-    ap.add_argument("--raw", default=str(C.ROOT / "data" / "raw_supply"))
+    ap.add_argument("--raw", default=str(C.RAW_SUPPLY_DIR))
     a = ap.parse_args(argv)
     from .exceptions import latest_run
     run_dir, man, fc = latest_run(a.origin)
@@ -128,7 +129,8 @@ def main(argv=None):
     lead, src = lead_months(skus)
     out = compute(fc, sales, Path(a.raw), months, skus, lead)
     out["Lead_Time_Source"] = out.ItemCode.map(src)
-    names = pd.read_excel(C.ROOT / "data" / "Master Data" / "Agency map.xlsx").set_index("Code")["Name"]
+    from .feed import read_table
+    names = read_table(C.AGENCY_MAP_PATH).set_index("Code")["Name"]
     out.insert(1, "Product", out.ItemCode.map(names))
     out["Reliability"] = out.ItemCode.map(m1["Reliability"]) if "Reliability" in m1 else ""
     order = {"ORDER up to Max": 0, "EXCESS stock - do not order": 1, "OK": 2}

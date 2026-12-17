@@ -52,7 +52,11 @@ def _atomic_json(path: Path, obj: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + f".{uuid.uuid4().hex}.tmp")
     tmp.write_text(json.dumps(obj, indent=2, default=str))
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except OSError:                 # some mounted stores (e.g. Databricks Volumes) cannot rename over a file
+        path.write_text(tmp.read_text())
+        tmp.unlink(missing_ok=True)
 
 
 def _env():
@@ -97,7 +101,7 @@ def _supply(system_flags: bool = False):
     """supply_monthly.csv. With system_flags=True (production, score) the stock-out system's
     data/stockout_flags_monthly.csv overrides the cover-rule flag where it has a row
     (Forecast_Net/stockout_link.py). dev / final keep the cover rule so validated results reproduce."""
-    path = C.ROOT / "data" / "supply_monthly.csv"
+    path = C.DATA_DIR / "supply_monthly.csv"
     if not path.exists():
         print("[demand] data/supply_monthly.csv not found - run `python -m Forecast_Net.build_supply`; "
               "Demand_Qty skipped")
@@ -387,7 +391,7 @@ def run_score(args):
         source = f"test file {Path(args.actuals).name}"
     else:
         act = actuals_for(sorted(fc.Target_YM.unique()), today=args.today)
-        source = "sales.csv"
+        source = Path(C.SALES_PATH).name
     if act.empty:
         sys.exit("none of the forecast months are closed yet")
     print(f"[score] run {man_path.parent.name}, actuals from {source}: months {sorted(act.YM.unique())}")

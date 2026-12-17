@@ -9,8 +9,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 # ---- data -------------------------------------------------------------------
-SALES_PATH = Path(os.environ.get("FORECAST_SALES_PATH", ROOT / "data" / "sales.csv"))
-FOCUS_PATH = Path(os.environ.get("FORECAST_FOCUS_PATH", ROOT / "data" / "Master Data" / "FocusItemCodes.xlsx"))
+# All inputs live under DATA_DIR (default: <repo>/data). On Databricks the run notebook reads
+# the Unity Catalog tables into a working folder and points FORECAST_DATA_DIR at it.
+DATA_DIR = Path(os.environ.get("FORECAST_DATA_DIR", ROOT / "data"))
+RAW_SUPPLY_DIR = DATA_DIR / "raw_supply"
+SALES_PATH = Path(os.environ.get("FORECAST_SALES_PATH", DATA_DIR / "sales.csv"))
+FOCUS_PATH = Path(os.environ.get("FORECAST_FOCUS_PATH", DATA_DIR / "Master Data" / "FocusItemCodes.xlsx"))
+AGENCY_MAP_PATH = Path(os.environ.get("FORECAST_AGENCY_MAP_PATH", DATA_DIR / "Master Data" / "Agency map.xlsx"))
 TARGET_COL = os.environ.get("FORECAST_TARGET_COL", "Net_Sales_Qty")
 
 # Columns that must exist in the sales extract.
@@ -32,7 +37,7 @@ MAX_TRAIN_MONTH = int(os.environ.get("FORECAST_MAX_MONTH", "202610") or 0)
 # Month-end warehouse + distributor stock (from Databricks sales_forecast_input), built by
 # `python -m Forecast_Net.month_end_stock`. Gives the month-end stock features, added to the
 # frozen model on 15 Dec 2026 (EXPERIMENTS_DW_FEATURES_2026-12-15.md, experiment E1).
-MONTH_END_STOCK_PATH = Path(os.environ.get("FORECAST_MONTH_END_STOCK_PATH", ROOT / "data" / "month_end_stock.csv"))
+MONTH_END_STOCK_PATH = Path(os.environ.get("FORECAST_MONTH_END_STOCK_PATH", DATA_DIR / "month_end_stock.csv"))
 MONTH_END_FEATURES = ["wh_end_r", "db_end_r", "stock_end_cover"]
 # A forecast that uses these features refuses to run if fewer than this share of the
 # products being forecast have month-end stock for the origin month (stale or missing file).
@@ -69,4 +74,6 @@ SCOPE = os.environ.get("FORECAST_SCOPE", "active").strip().lower()
 
 # ---- outputs ----------------------------------------------------------------
 OUTPUT_ROOT = Path(os.environ.get("FORECAST_NET_OUTPUT", ROOT / "Forecast_Net" / "outputs"))
-SELECTED_CONFIG = OUTPUT_ROOT / "selected_config.json"
+# Frozen model settings. On Databricks these are read from the Git folder (single source of truth).
+SELECTED_CONFIG = Path(os.environ.get("FORECAST_SELECTED_CONFIG", OUTPUT_ROOT / "selected_config.json"))
+YOUNG_INTERVALS_PATH = Path(os.environ.get("FORECAST_YOUNG_INTERVALS", OUTPUT_ROOT / "young_intervals.json"))

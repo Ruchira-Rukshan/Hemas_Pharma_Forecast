@@ -16,7 +16,7 @@ import pandas as pd
 
 from . import config as C
 
-RAW_DIR = C.ROOT / "data" / "raw_supply"
+RAW_DIR = C.RAW_SUPPLY_DIR
 
 
 def opening_stock(sales: pd.DataFrame, first_month: str, items) -> pd.DataFrame:

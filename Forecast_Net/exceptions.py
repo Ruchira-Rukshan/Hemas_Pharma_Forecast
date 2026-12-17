@@ -44,6 +44,7 @@ import pandas as pd
 
 from . import config as C
 from .data_prep import load_sales, sha256_file
+from .feed import read_table
 
 RISK_COVER = 0.5          # end stock below half a month of next month's demand -> at risk
 DEFAULT_LEAD_MONTHS = 3   # used when no lead time is known for a SKU
@@ -140,7 +141,7 @@ def action(r, months):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--origin", type=int, default=None)
-    ap.add_argument("--raw", default=str(C.ROOT / "data" / "raw_supply"))
+    ap.add_argument("--raw", default=str(C.RAW_SUPPLY_DIR))
     a = ap.parse_args(argv)
     run_dir, man, fc = latest_run(a.origin)
     months = list(man["forecast_months"])
@@ -149,9 +150,9 @@ def main(argv=None):
 
     m1 = fc[fc.Horizon == "M+1"].set_index("ItemCode")
     st = sales.sort_values("YM").groupby("ItemCode").Statusnumber.last().map(STATUS)
-    pipe = pd.read_csv(C.ROOT / "data" / "supply_pipeline_current.csv").set_index("ItemCode")
-    lt = pd.read_csv(C.ROOT / "data" / "lead_times_estimated.csv").set_index("ItemCode")
-    names = pd.read_excel(C.ROOT / "data" / "Master Data" / "Agency map.xlsx").set_index("Code")
+    pipe = pd.read_csv(C.DATA_DIR / "supply_pipeline_current.csv").set_index("ItemCode")
+    lt = pd.read_csv(C.DATA_DIR / "lead_times_estimated.csv").set_index("ItemCode")
+    names = read_table(C.AGENCY_MAP_PATH).set_index("Code")
     out["Product"] = out.ItemCode.map(names["Name"])
     out["Status"] = out.ItemCode.map(st).fillna("Unknown")
     if C.ACTIVE_ONLY:
@@ -160,7 +161,7 @@ def main(argv=None):
     out["Reliability"] = out.ItemCode.map(m1["Reliability"]) if "Reliability" in m1 else ""
     out["Segment"] = out.ItemCode.map(m1["Product_Segment"]) if "Product_Segment" in m1 else ""
     out["Contract_Open_Qty"] = out.ItemCode.map(pipe["Contract_Open_Qty"]).fillna(0)
-    master = C.ROOT / "data" / "lead_time_master.csv"
+    master = C.DATA_DIR / "lead_time_master.csv"
     lt_months = (lt["Contract_to_GRN_Median_Days"] / 30.4).round(1)
     out["Lead_Time_Source"] = np.where(out.ItemCode.map(lt_months).notna(), "estimate (contract->receipt)", "default")
     lead = out.ItemCode.map(lt_months)

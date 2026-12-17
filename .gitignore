@@ -69,3 +69,6 @@ Forecast_Net/outputs/*
 !Forecast_Net/outputs/young_intervals.json
 mlruns/
 Forecast_Net/outputs_v2_trial/
+
+# Databricks bundle local state
+.databricks/

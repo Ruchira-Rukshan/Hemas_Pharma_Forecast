@@ -30,7 +30,7 @@ import pandas as pd
 
 from . import config as C
 
-FLAGS_PATH = Path(os.environ.get("STOCKOUT_FLAGS_PATH", C.ROOT / "data" / "stockout_flags_monthly.csv"))
+FLAGS_PATH = Path(os.environ.get("STOCKOUT_FLAGS_PATH", C.DATA_DIR / "stockout_flags_monthly.csv"))
 FORECAST_PATH = C.ROOT / "backend" / "data" / "outputs" / "forecast_horizon_latest.csv"
 
 # ---- stock-out -> forecast ---------------------------------------------------
@@ -197,7 +197,7 @@ def _check(args) -> int:
         return 0 if ok else 1
     print(f"   OK  {len(flags)} rows, {flags.ItemCode.nunique()} SKUs, months {flags.YM.min()}..{flags.YM.max()}, "
           f"stock-out rate {flags.StockOut_Flag.mean():.1%}")
-    sp = C.ROOT / "data" / "supply_monthly.csv"
+    sp = C.DATA_DIR / "supply_monthly.csv"
     if sp.exists():
         sup = pd.read_csv(sp, usecols=["ItemCode", "Time_Index", "Hindsight_StockOut_Flag"])
         m = flags.merge(sup, left_on=["ItemCode", "YM"], right_on=["ItemCode", "Time_Index"])

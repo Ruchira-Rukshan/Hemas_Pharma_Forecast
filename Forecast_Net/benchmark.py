@@ -178,7 +178,7 @@ def run_lgbm(variant: str):
     feat = build_features(h)
     if supply_variant:
         from .model import add_supply_features
-        feat = add_supply_features(feat, pd.read_csv(C.ROOT / "data" / "supply_monthly.csv"))
+        feat = add_supply_features(feat, pd.read_csv(C.DATA_DIR / "supply_monthly.csv"))
     out = []
     for o, hz in _cells():
         fc = forecast_origin(feat, o, cfg, hz, None)          # raw model, no MA3 blend

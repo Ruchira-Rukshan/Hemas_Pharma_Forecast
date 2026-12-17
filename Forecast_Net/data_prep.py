@@ -42,7 +42,10 @@ def ym_label(ym: int) -> str:
 
 
 def load_focus(path: Path = C.FOCUS_PATH) -> list[int]:
-    f = pd.read_excel(path)
+    from .feed import read_table
+    f = read_table(path)
+    if "Code" not in f.columns and "ItemCode" in f.columns:      # Databricks table forecast_focus_items
+        f = f.rename(columns={"ItemCode": "Code"})
     if "Code" not in f.columns:
         raise ValueError(f"{path} has no 'Code' column")
     codes = pd.to_numeric(f["Code"], errors="coerce").dropna().astype(int)
@@ -267,7 +270,7 @@ def main(argv=None):
     ap.add_argument("--out", default=None)
     ap.add_argument("--last-closed", type=int, default=None)
     a = ap.parse_args(argv)
-    out = Path(a.out) if a.out else C.ROOT / "data" / f"legacy_history_{a.cutoff}.csv.gz"
+    out = Path(a.out) if a.out else C.DATA_DIR / f"legacy_history_{a.cutoff}.csv.gz"
     print(json.dumps(write_legacy_file(a.cutoff, out, a.last_closed), indent=2))
 
 

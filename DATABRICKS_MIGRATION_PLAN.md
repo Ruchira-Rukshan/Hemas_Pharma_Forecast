@@ -1,5 +1,10 @@
 # Moving Forecast_Net to Databricks, with MLflow (15 Dec 2026)
 
+> **Update 17 Dec 2026:** the Databricks path is built: inputs are read from tables, results are
+> written to Delta tables, and there is a run notebook and a monthly job. Steps are in
+> `DATABRICKS_SETUP.md`. Still open: the contract & costing PO table name, and the v2 re-create.
+
+
 ## Short answer: is it ready?
 **The code is ready. The inputs are not yet.**
 

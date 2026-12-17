@@ -30,8 +30,8 @@ from . import config as C
 
 DORMANT_MONTHS = 12
 MODEL_MIN_AGE = 9
-OVERRIDES = C.ROOT / "data" / "scope_overrides.csv"
-YOUNG_INTERVALS = C.OUTPUT_ROOT / "young_intervals.json"
+OVERRIDES = C.DATA_DIR / "scope_overrides.csv"
+YOUNG_INTERVALS = C.YOUNG_INTERVALS_PATH
 
 
 def forecast_universe(raw: pd.DataFrame, last_closed: int) -> tuple[list[int], dict]:

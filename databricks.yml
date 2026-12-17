@@ -1,0 +1,79 @@
+# Databricks Asset Bundle: deploys the monthly Forecast_Net job from this repo.
+#
+#   databricks bundle validate
+#   databricks bundle deploy            # creates / updates the job (schedule starts PAUSED)
+#   databricks bundle run forecast_net_monthly
+#
+# Fill in warehouse_id and contract_po_table first (here, or with --var on the command line).
+bundle:
+  name: hemas_forecast_net
+
+variables:
+  warehouse_id:
+    description: SQL warehouse that runs the month-end snapshot (SQL Warehouses page -> warehouse -> ID)
+  contract_po_table:
+    description: Contract & costing purchase-order table (found by check c in sql/forecast_inputs.sql)
+    default: ""
+  lead_time_table:
+    description: Optional planning-period table (code, PlanningPeriodInMonths)
+    default: ""
+  output_root:
+    default: /Volumes/pharma_test/frctest/forecast_net/outputs
+  output_schema:
+    default: pharma_test.frctest
+  max_train_month:
+    description: Last month allowed for training. 202610 keeps November 2026 test-only; set "" when that rule ends.
+    default: "202610"
+
+resources:
+  jobs:
+    forecast_net_monthly:
+      name: forecast_net_monthly
+      schedule:
+        quartz_cron_expression: "0 0 7 5 * ?"      # 07:00 on the 5th of every month
+        timezone_id: Asia/Colombo
+        pause_status: PAUSED                         # un-pause in the Jobs page after the first good run
+      email_notifications:
+        on_failure: []                               # add addresses here
+      tasks:
+        - task_key: snapshot
+          description: Freeze the closed month into sales_forecast_input_latest (with quality gates)
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ./sql/job_monthly_snapshot.sql
+
+        - task_key: forecast
+          description: Read tables, forecast, score last month, shortage list, write Delta tables
+          depends_on:
+            - task_key: snapshot
+          job_cluster_key: forecast_cluster
+          notebook_task:
+            notebook_path: ./databricks/run_monthly.py
+            base_parameters:
+              mode: monthly
+              contract_po_table: ${var.contract_po_table}
+              lead_time_table: ${var.lead_time_table}
+              output_root: ${var.output_root}
+              output_schema: ${var.output_schema}
+              max_train_month: ${var.max_train_month}
+
+      job_clusters:
+        - job_cluster_key: forecast_cluster
+          new_cluster:
+            spark_version: 15.4.x-cpu-ml-scala2.12
+            node_type_id: Standard_D8ds_v5
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
+
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production

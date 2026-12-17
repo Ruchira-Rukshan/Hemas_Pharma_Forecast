@@ -23,6 +23,7 @@ Settings (environment variables):
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import warnings
@@ -131,6 +132,9 @@ def log_run(kind: str, run_dir: Path, man: dict, metrics: dict | None = None,
                 if reg and k == 1 and kind == "production":
                     mlflow.register_model(info.model_uri, reg)
             print(f"[mlflow] logged {kind} run {r.info.run_id} -> {mlflow.get_tracking_uri()}")
+            if kind == "production":                  # lets the Databricks job link Delta rows to this run
+                (Path(run_dir) / "mlflow_run.json").write_text(
+                    json.dumps({"run_id": r.info.run_id, "experiment_id": r.info.experiment_id}))
             return r.info.run_id
     except Exception as e:  # tracking must not block the monthly forecast
         if os.environ.get("FORECAST_MLFLOW_STRICT") == "1":

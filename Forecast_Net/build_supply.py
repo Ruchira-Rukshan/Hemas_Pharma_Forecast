@@ -48,8 +48,8 @@ CONTRACT_STALE_DAYS = 365
 STOCKOUT_COVER = 0.25          # months of cover below which a month counts as stock-out
 MIN_AVG_SALES = 50             # ignore near-dead SKUs when flagging stock-outs
 PO_TYPES = {"46": "Local", "49": "Foreign", "45": "FreeLocal", "47": "FreeForeign"}
-RAW_DIR = Path(C.ROOT / "data" / "raw_supply")
-OUT_DIR = Path(C.ROOT / "data")
+RAW_DIR = Path(C.RAW_SUPPLY_DIR)
+OUT_DIR = Path(C.DATA_DIR)
 
 
 def po_group(prefix: pd.Series) -> pd.Series:

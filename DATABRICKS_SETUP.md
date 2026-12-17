@@ -1,0 +1,80 @@
+# Running Forecast_Net on Databricks (tables only)
+
+Every input is a Unity Catalog table or view. Every result is written to a Delta table. Runs are
+logged to MLflow.
+
+The only files are the system's own run history, kept in the Volume
+`/Volumes/pharma_test/frctest/forecast_net/outputs`. Next month's run needs that history to score this month's forecast.
+
+## How it works
+```
+snapshot task (SQL)     sql/job_monthly_snapshot.sql -> sales_forecast_input_latest
+forecast task (notebook) databricks/run_monthly.py -> Forecast_Net/monthly_job.py:
+  1. read the input tables (below) into a temporary folder on the cluster
+  2. rebuild supply files from GRN / PO tables
+  3. production forecast (MLflow: settings, metrics, 6 models)
+  4. score last month's forecast
+  5. shortage list
+  6. write Delta tables
+```
+
+### Inputs (change any name with the env var `FORECAST_TABLE_<KEY>`)
+| Key | Table | Notes |
+|---|---|---|
+| SALES | `pharma_test.frctest.sales_forecast_input_latest` | monthly frozen copy of v2 |
+| FOCUS | `pharma_test.frctest.forecast_focus_items` | from `sql/forecast_inputs.sql` |
+| ITEMS | `pharma_test.frctest.forecast_item_master` | from `sql/forecast_inputs.sql` |
+| GRN | `pharma_test.frctest.forecast_primary_grn` | from `sql/forecast_inputs.sql` |
+| TOBEGRN | `pharma_gold.default.vwtobegrns` | existing |
+| OPEN_PO | `pharma_gold.default.vwopenpurchaseorders` | existing |
+| CONTRACT_PO | **set by you** (job parameter `contract_po_table`) | required; check c finds it |
+| LEAD_TIME | optional (job parameter `lead_time_table`) | lead times are estimated if empty |
+
+### Outputs, in `pharma_test.frctest`
+| Table | What it holds |
+|---|---|
+| `forecast_net_forecast` and `_latest` | every product × M+1..M+6, with `Run_Id`, `Origin_YM`, `MLflow_Run_Id` |
+| `forecast_net_shortages` and `_latest` | the shortage / exception list |
+| `forecast_net_scores` | accuracy of each forecast once its months close, keyed by the scored `Run_Id` |
+
+Re-running a month replaces that run's rows, so it never duplicates them.
+
+## One-time setup
+1. **Git folder:** clone `https://github.com/Ruchira-Rukshan/Hemas_Pharma_Forecast` into a Git folder (already done).
+2. **v2 view:** re-create it from `sql/sales_forecast_input_v2.sql`. Run checks 7 and 8 in
+   `sql/sales_forecast_input_v2_checks.sql`.
+3. **Input objects:** run `sql/forecast_inputs.sql`. Check a should give 728 and check b about 120,000 rows.
+   Check c shows the contract & costing PO table, which you'll need for step 6.
+4. **Snapshot table:** if `sales_forecast_input_snapshots` exists from an earlier run, drop it once. Then run
+   `sql/job_monthly_snapshot.sql` once, which creates `sales_forecast_input_latest`.
+5. **Run history folder:** in the Volume `forecast_net`, delete the test folders and create one folder `outputs`.
+6. **Test the inputs:** open `databricks/run_monthly.py` on a cluster with **15.4 LTS ML** or newer. Set:
+   - `mode` = `inputs_only`
+   - `contract_po_table` = the table from step 3
+
+   Run all. It reads every table and prints the row counts. Nothing is written.
+7. **First real run:** set `mode` = `monthly`, then run all. Check the new tables `forecast_net_forecast_latest`
+   and `forecast_net_shortages_latest`, and the MLflow experiment `/Shared/hemas_forecast_net`.
+
+## The monthly job
+The simplest way is the Jobs page: **Jobs & Pipelines → Create job**.
+- **Task 1, SQL:** file `sql/job_monthly_snapshot.sql`, run on your SQL warehouse.
+- **Task 2, notebook:** `databricks/run_monthly.py`, depends on task 1, with parameters `mode=monthly` and
+  `contract_po_table=...`. Use a job cluster with the 15.4 LTS ML runtime.
+- **Schedule:** 07:00 on the 5th of each month, Asia/Colombo.
+
+Or deploy `databricks.yml` with the Databricks CLI:
+```
+databricks bundle deploy --var warehouse_id=<id> --var contract_po_table=<table>
+```
+It creates the same job, paused.
+
+### The one setting to decide: `max_train_month`
+`202610` keeps November 2026 test-only, as agreed. With that limit the job always forecasts from
+October 2026. When December has closed and that rule ends, set it to blank. The job then trains on every
+closed month and forecasts from the latest one.
+
+## Local check
+`python -m experiments.local_job_check <folder>` runs the whole job on the local data, served as fake tables.
+On 17 Dec 2026 it produced the same forecast as the v2 trial run, on every product. A second run scored the
+first and wrote the scores table.
