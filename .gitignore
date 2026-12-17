@@ -72,3 +72,6 @@ Forecast_Net/outputs_v2_trial/
 
 # Databricks bundle local state
 .databricks/
+
+# Node packages (rebuilt by npm install)
+node_modules/
