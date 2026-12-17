@@ -61,8 +61,15 @@ def active_skus(sales: pd.DataFrame | None = None) -> set[int]:
 
 
 def load_sales(path: Path = C.SALES_PATH) -> pd.DataFrame:
-    """Read the raw extract and enforce the data contract (all months, all SKUs)."""
-    df = pd.read_csv(path, low_memory=False)
+    """Read the raw extract and enforce the data contract (all months, all SKUs).
+
+    Accepts the old sales.csv or a Databricks sales_forecast_input_v2 export (csv/parquet/xlsx);
+    a v2 export is mapped to the sales.csv columns by feed.to_sales_contract.
+    """
+    from .feed import is_v2, read_table, to_sales_contract
+    df = read_table(path)
+    if is_v2(df):
+        df = to_sales_contract(df)
     missing = [c for c in C.REQUIRED_COLS if c not in df.columns]
     if missing:
         raise ValueError(f"sales extract missing columns: {missing}")
@@ -156,8 +163,13 @@ def prepare_history(cutoff: int, last_closed: int | None = None, today: date | N
         raise ValueError(f"focus SKUs with month gaps (lags unsafe): {gaps[gaps > 0].index[:10].tolist()}")
     # Month-end stock (Databricks feed). h holds months <= cutoff only, so later months in the file never enter.
     from .month_end_stock import load_month_end_stock
-    me = load_month_end_stock()
+    me = None if "WH_End_Qty" in h.columns else load_month_end_stock()   # v2 feed carries it itself
     me_info = None
+    if "WH_End_Qty" in h.columns:
+        at_cut = h[h["YM"] == cutoff]
+        me_info = {"file": f"in sales feed {Path(sales_path).name}", "sha256": sha256_file(Path(sales_path)),
+                   "first_month": int(h["YM"].min()), "last_month": int(h["YM"].max()),
+                   "coverage_at_cutoff": round(float(at_cut["WH_End_Qty"].notna().mean()), 4) if len(at_cut) else None}
     if me is not None:
         h = h.merge(me, on=["ItemCode", "YM"], how="left")
         at_cut = h[h["YM"] == cutoff]

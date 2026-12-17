@@ -71,3 +71,25 @@ SELECT Time_Index, itemcode, count(*) AS n
 FROM pharma_test.frctest.sales_forecast_input_v2
 GROUP BY 1, 2
 HAVING count(*) > 1;
+
+
+-- 7. Does vwsecondarysales keep returns as separate negative lines?
+--    The old sales.csv had (channel 33 excluded):
+--      2026-09  Invoice 4,445,014  Return 300,363  Net 4,144,646
+--      2026-10  Invoice 4,659,332  Return 332,525  Net 4,326,801
+--    If Return_Qty here is far below those (for example under 50,000), the view nets returns
+--    into the same line and Invoice_Qty / Return_Qty cannot be taken from it.
+SELECT Time_Index, SUM(Invoice_Qty) AS invoice, SUM(Return_Qty) AS returns, SUM(Net_Sales_Qty) AS net
+FROM pharma_test.frctest.sales_forecast_input_v2
+WHERE Time_Index IN ('202609', '202610')
+GROUP BY Time_Index ORDER BY Time_Index;
+
+-- 8. New model columns: flags only 0/1 (NULL where the opening snapshot is missing),
+--    and Net = Invoice - Return on every row.
+SELECT
+  SUM(CASE WHEN Bonus_Flag NOT IN (0, 1) THEN 1 ELSE 0 END)                         AS bad_bonus_flag,
+  SUM(CASE WHEN Supply_Constraint_Flag IS NULL THEN 1 ELSE 0 END)                   AS supply_flag_null_rows,
+  SUM(CASE WHEN abs(Net_Sales_Qty - (Invoice_Qty - Return_Qty)) > 0.01 THEN 1 ELSE 0 END) AS net_mismatch_rows,
+  SUM(CASE WHEN Opening_WH_Unrestricted_Qty + Opening_WH_QC_Qty + Opening_WH_Blocked_Qty
+                <> Opening_WH_Available_Qty THEN 1 ELSE 0 END)                       AS opening_split_mismatch_rows
+FROM pharma_test.frctest.sales_forecast_input_v2;

@@ -238,3 +238,14 @@ python -m Forecast_Net.data_prep --cutoff 202607             # -> data/legacy_hi
 To compare: copy the trained models into `backend/models`, run
 `python backend/scripts/run_monthly_cycle.py --origin 202607 --fact data/legacy_history_202607.csv.gz`,
 then `run_forecast compare --other <that forecast_horizon_202607.csv>`.
+
+## MLflow tracking
+Every `final`, `production` and `score` run is logged to MLflow automatically (`Forecast_Net/tracking.py`).
+
+- **What's logged:** settings, data hashes, error metrics, the run folder, and the six production models.
+- **Locally:** runs go to `Forecast_Net/outputs/mlflow.db`. View them with:
+  `mlflow ui --backend-store-uri sqlite:///Forecast_Net/outputs/mlflow.db`
+- **On Databricks:** runs go to the workspace experiment `/Shared/hemas_forecast_net`.
+- **Turn it off:** set `FORECAST_MLFLOW=0`.
+
+All settings are explained in `DATABRICKS_MIGRATION_PLAN.md`.

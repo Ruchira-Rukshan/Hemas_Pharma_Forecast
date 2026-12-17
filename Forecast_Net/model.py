@@ -107,10 +107,11 @@ def _with_target(feat: pd.DataFrame, k: int) -> pd.DataFrame:
 
 
 def forecast_origin(feat: pd.DataFrame, origin_ym: int, cfg: dict, horizons=C.HORIZONS,
-                    blend: dict | None = None) -> pd.DataFrame:
+                    blend: dict | None = None, models_out: dict | None = None) -> pd.DataFrame:
     """Forecast every SKU present at origin for the given horizons.
 
     `feat` may contain rows after the origin (dev mode); they are never used.
+    `models_out`, if given, receives {horizon: (booster, feature_names)} for tracking.
     """
     ot = ym_to_t(origin_ym)
     feats = [x for x in FEATURES_BASE + list(cfg.get("extra_features", ())) if x not in cfg.get("drop_features", ())]
@@ -129,6 +130,8 @@ def forecast_origin(feat: pd.DataFrame, origin_ym: int, cfg: dict, horizons=C.HO
             tr = tr[tr["so_target"].fillna(0) != 1]            # learn demand, not "no stock"
         model = lgb.train(_params(cfg), lgb.Dataset(tr[feats_k], tr["y_target"] / tr["scale"],
                                                     weight=tr["scale"]), num_boost_round=cfg["rounds"])
+        if models_out is not None:
+            models_out[k] = (model, list(feats_k))
         a = anchor.copy()
         a["target_month"] = (ot + k) % 12 + 1
         ai = np.clip(model.predict(a[feats_k]), 0, None) * a["scale"].to_numpy()

@@ -277,6 +277,12 @@ def run_final(args):
         print(f"\n[final] WARNING: final check already run {n_prev}x with this config. "
               "If you changed the model after seeing these numbers, they are no longer an honest holdout.")
     print(f"\n[final] saved -> {run_dir}")
+    from . import tracking
+    mt = tracking.scores_to_metrics(sc[sc.Method.isin(["Forecast", "MA3"])])
+    if cov is not None:
+        mt.update({f"coverage80_{h.replace('+', '')}": float(v) for h, v in cov.items()})
+    mt.update({f"wape_{h.replace('+', '')}_active": float(v) for h, v in _ac.items()})
+    tracking.log_run("final", run_dir, man, mt, tags={"previous_final_runs_with_this_config": str(n_prev)})
 
 
 # ------------------------------------------------------------ production ----
@@ -295,7 +301,8 @@ def run_production(args):
         h, focus, info = prepare_history(origin, today=args.today)
         scope_info = {"scope": "focus_list", "products": len(focus)}
     feat = build_features(h)
-    fc = forecast_origin(feat, origin, sel["config"], C.HORIZONS, sel["blend"])
+    models = {}
+    fc = forecast_origin(feat, origin, sel["config"], C.HORIZONS, sel["blend"], models_out=models)
     fc = add_cold_start(fc, focus, origin)
     if active_scope:
         fc = apply_age_rules(fc, feat, origin)
@@ -348,6 +355,11 @@ def run_production(args):
     print(f"[production] origin {ym_label(origin)} -> {len(fc)} rows, {fc.ItemCode.nunique()} SKUs")
     print(tot.to_string())
     print(f"[production] saved -> {run_dir}")
+    from . import tracking
+    mt = {f"forecast_total_M{k}": float(fc.loc[fc.h == k, "Forecast_Qty"].sum()) for k in C.HORIZONS}
+    mt.update({f"products_{k.lower()}_M1": int((m1.Reliability == k).sum()) for k in ("High", "Medium", "Low")})
+    mt["products"] = int(fc.ItemCode.nunique())
+    tracking.log_run("production", run_dir, man, mt, models=models)
 
 
 # ----------------------------------------------------------------- score ----
@@ -437,6 +449,14 @@ def run_score(args):
     allv.to_csv(log, index=False)
     print(sc.pivot_table(index=["Horizon", "Forecast_Month"], columns="Method", values="WAPE").round(2).to_string())
     print(f"[score] appended to {log}")
+    from . import tracking
+    mt = tracking.scores_to_metrics(sc[sc.Method.isin(["Forecast", "MA3", "Forecast (normal-stock months)",
+                                                       "Forecast (active SKUs)"])])
+    if {"Lower_80", "Upper_80"} <= set(m.columns):
+        for hz, g in m.groupby("Horizon"):
+            mt[f"coverage80_{hz.replace('+', '')}"] = float(((g.actual >= g.Lower_80) & (g.actual <= g.Upper_80)).mean())
+    tracking.log_run("score", man_path.parent, man, mt,
+                     tags={"actuals_source": source, "scored_months": ",".join(map(str, sorted(act.YM.unique())))})
 
 
 def _test_month_supply(test: pd.DataFrame, months: list[int]) -> pd.DataFrame:

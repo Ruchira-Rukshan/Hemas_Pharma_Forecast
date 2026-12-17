@@ -67,3 +67,5 @@ notebooks/Forecast_Model/*.py
 Forecast_Net/outputs/*
 !Forecast_Net/outputs/selected_config.json
 !Forecast_Net/outputs/young_intervals.json
+mlruns/
+Forecast_Net/outputs_v2_trial/

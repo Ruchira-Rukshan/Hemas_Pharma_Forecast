@@ -21,6 +21,11 @@
 --  10. Products with no sales, primary sales or stock in the whole window are left out.
 --  11. Customer consignment locations (codes like 0000030055) are left out.
 --  12. The stray T-SQL "go" at the end (Spark read it as a table alias) is removed.
+--  13. Model columns (same names and meaning as the old sales.csv, so Forecast_Net can train on
+--      this view directly): Invoice_Qty, Return_Qty, opening warehouse split
+--      (Opening_WH_Unrestricted_Qty / _QC_ / _Blocked_), Bonus_Flag, Supply_Constraint_Flag,
+--      First_Sale_Month (first month with a secondary sale; the forecast starts each product's
+--      history there, as the old extract did).
 -- =====================================================================================
 
 CREATE OR REPLACE VIEW pharma_test.frctest.sales_forecast_input_v2 AS
@@ -73,6 +78,10 @@ rdsales AS (
     CAST(SUM(CASE WHEN COALESCE(s.DistributionChannel, -1) <> 33 THEN COALESCE(s.UnitQty, 0)   ELSE 0 END) AS DECIMAL(18,2)) AS Net_Sales_Qty,
     CAST(SUM(CASE WHEN COALESCE(s.DistributionChannel, -1) <> 33 THEN COALESCE(s.FreeQty, 0)   ELSE 0 END) AS DECIMAL(18,2)) AS Free_Qty,
     CAST(SUM(CASE WHEN COALESCE(s.DistributionChannel, -1) <> 33 THEN COALESCE(s.NetAmount, 0) ELSE 0 END) AS DECIMAL(18,2)) AS Net_Value,
+    -- invoice and return lines (Net = Invoice - Return). Correct only if vwsecondarysales keeps
+    -- returns as separate negative lines: check 7 in sales_forecast_input_v2_checks.sql.
+    CAST(SUM(CASE WHEN COALESCE(s.DistributionChannel, -1) <> 33 AND s.UnitQty > 0 THEN s.UnitQty  ELSE 0 END) AS DECIMAL(18,2)) AS Invoice_Qty,
+    CAST(SUM(CASE WHEN COALESCE(s.DistributionChannel, -1) <> 33 AND s.UnitQty < 0 THEN -s.UnitQty ELSE 0 END) AS DECIMAL(18,2)) AS Return_Qty,
     CAST(SUM(CASE WHEN s.DistributionChannel = 33               THEN COALESCE(s.UnitQty, 0)   ELSE 0 END) AS DECIMAL(18,2)) AS Tender_Sales_Qty,
     CAST(SUM(CASE WHEN s.DistributionChannel IS NULL            THEN COALESCE(s.UnitQty, 0)   ELSE 0 END) AS DECIMAL(18,2)) AS Null_Channel_Qty
   FROM pharma_gold.default.vwsecondarysales s
@@ -195,6 +204,13 @@ activity AS (
   GROUP BY ItemCode
 ),
 
+first_sale AS (
+  SELECT ItemCode, MIN(month_start) AS First_Sale_Month
+  FROM rdsales
+  WHERE Net_Sales_Qty <> 0
+  GROUP BY ItemCode
+),
+
 -- ---------------------------------------------------------------- month x product matrix
 base AS (
   SELECT
@@ -205,9 +221,12 @@ base AS (
     p.AgencyCode,
     p.ShortExpiryMonths,
     act.First_Activity_Month,
+    fs.First_Sale_Month,
     COALESCE(rd.Net_Sales_Qty, 0)                AS Net_Sales_Qty,
     COALESCE(rd.Free_Qty, 0)                     AS Free_Qty,
     COALESCE(rd.Net_Value, 0)                    AS value,
+    COALESCE(rd.Invoice_Qty, 0)                  AS Invoice_Qty,
+    COALESCE(rd.Return_Qty, 0)                   AS Return_Qty,
     COALESCE(pr.Primary_Sales_Qty, 0)            AS Primary_Sales_Qty,
     COALESCE(rd.Tender_Sales_Qty, 0)             AS Tender_Sales_Qty,
     COALESCE(pr.Tender_Primary_Qty, 0)           AS Tender_Primary_Qty,
@@ -223,6 +242,9 @@ base AS (
     COALESCE(dc.Distributor_Inventory_Qty, 0)    AS Distributor_Inventory_Qty,
     -- opening stock = previous month's closing
     COALESCE(wo.WH_Available_Qty, 0)             AS Opening_WH_Available_Qty,
+    COALESCE(wo.WH_Unrestricted_Qty, 0)          AS Opening_WH_Unrestricted_Qty,
+    COALESCE(wo.WH_QC_Qty, 0)                    AS Opening_WH_QC_Qty,
+    COALESCE(wo.WH_Blocked_Qty, 0)               AS Opening_WH_Blocked_Qty,
     COALESCE(dopen.Distributor_Inventory_Qty, 0)    AS Opening_Distributor_Inventory_Qty,
     -- load checks
     (whm.month_start  IS NOT NULL)               AS WH_Snapshot_Loaded,
@@ -233,6 +255,7 @@ base AS (
   FROM months m
   CROSS JOIN product p
   JOIN activity act          ON act.ItemCode = p.ItemCode
+  LEFT JOIN first_sale fs    ON fs.ItemCode = p.ItemCode
   LEFT JOIN rdsales rd       ON rd.ItemCode = p.ItemCode AND rd.month_start = m.salesmonth
   LEFT JOIN primarysales pr  ON pr.ItemCode = p.ItemCode AND pr.month_start = m.salesmonth
   LEFT JOIN wh wc            ON wc.ItemCode = p.ItemCode AND wc.month_start = m.salesmonth
@@ -265,6 +288,7 @@ SELECT
   AgencyCode,
   ShortExpiryMonths,
   First_Activity_Month,
+  First_Sale_Month,
   Tender_Sales_Qty,
   Tender_Primary_Qty,
   Null_Channel_Qty,
@@ -281,6 +305,16 @@ SELECT
   DB_Snapshot_Loaded,
   Opening_WH_Snapshot_Loaded,
   Opening_DB_Snapshot_Loaded,
+  -- ---- model columns (old sales.csv names and meaning; stock = OPENING) --------------
+  Invoice_Qty,
+  Return_Qty,
+  Opening_WH_Unrestricted_Qty,
+  Opening_WH_QC_Qty,
+  Opening_WH_Blocked_Qty,
+  CASE WHEN Free_Qty > 0 THEN 1 ELSE 0 END                     AS Bonus_Flag,
+  -- no sellable opening stock; NULL when the opening snapshot is missing (not a stock-out)
+  CASE WHEN NOT Opening_WH_Snapshot_Loaded THEN NULL
+       WHEN Opening_WH_Unrestricted_Qty <= 0 THEN 1 ELSE 0 END AS Supply_Constraint_Flag,
   ROUND(Sales_Completeness_Ratio, 3)             AS Sales_Completeness_Ratio,
   COALESCE(Sales_Completeness_Ratio >= 0.70, TRUE) AS Month_Complete_Flag,
   current_timestamp()                            AS Extract_Timestamp
