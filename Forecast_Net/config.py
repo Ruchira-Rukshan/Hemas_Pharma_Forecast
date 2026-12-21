@@ -15,6 +15,10 @@ DATA_DIR = Path(os.environ.get("FORECAST_DATA_DIR", ROOT / "data"))
 RAW_SUPPLY_DIR = DATA_DIR / "raw_supply"
 SALES_PATH = Path(os.environ.get("FORECAST_SALES_PATH", DATA_DIR / "sales.csv"))
 FOCUS_PATH = Path(os.environ.get("FORECAST_FOCUS_PATH", DATA_DIR / "Master Data" / "FocusItemCodes.xlsx"))
+# Products used to check a month has closed and to score the dev / final checks:
+#   "active" (default) - products whose current status is Active (Statusnumber 1) in the sales feed
+#   "file"             - the fixed list in FOCUS_PATH (the 728 products used up to 2026-12-21)
+FOCUS_SOURCE = os.environ.get("FORECAST_FOCUS", "active").strip().lower()
 AGENCY_MAP_PATH = Path(os.environ.get("FORECAST_AGENCY_MAP_PATH", DATA_DIR / "Master Data" / "Agency map.xlsx"))
 TARGET_COL = os.environ.get("FORECAST_TARGET_COL", "Net_Sales_Qty")
 

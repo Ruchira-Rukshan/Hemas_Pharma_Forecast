@@ -142,6 +142,13 @@ reads sales of the held-out month, only its opening stock (tested).
 
 `tools/export_forecast_excel.py` - planner Excel of the latest production forecast.
 
+## Product list: active products, no focus file (21 Dec 2026)
+
+The closed-month check and the dev / final scores now use the products that are Active
+(`Statusnumber == 1`) in the sales feed, instead of the fixed 728 in FocusItemCodes.xlsx.
+Nothing to maintain, and on Databricks no list table is needed. `FORECAST_FOCUS=file` brings the
+fixed list back. Results before and after: `CHANGES_ACTIVE_PRODUCT_LIST_2026-12-21.md`.
+
 ## Scope: all active products (7 Dec 2026)
 
 Production no longer depends on FocusItemCodes.xlsx or Budget.xlsx. It forecasts every product that is

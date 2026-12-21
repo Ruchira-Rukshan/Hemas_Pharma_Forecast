@@ -26,7 +26,6 @@ def main(work):
     T = dio.DEFAULT_TABLES
     tables = {
         T["SALES"]: pd.read_parquet(ROOT / "data" / "dw_exports" / "sales_forecast_input_v2_preview.parquet").assign(Snapshot_Month="202611"),
-        T["FOCUS"]: pd.read_excel(ROOT / "data" / "Master Data" / "FocusItemCodes.xlsx").rename(columns={"Code": "ItemCode"}),
         T["ITEMS"]: am.rename(columns={"Code": "ItemCode", "Name": "ItemName"}),
         T["GRN"]: rd("PrimaryGRN.csv"), T["TOBEGRN"]: rd("ToBeGRNs.csv"), T["OPEN_PO"]: rd("OpenPurchaseOrders.csv"),
         "local.contract_po": rd("ConractandCostingPurchaseOrder.csv"), "local.lead_time": rd("LeadTime.csv"),

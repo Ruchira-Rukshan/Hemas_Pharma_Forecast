@@ -15,7 +15,6 @@ T = dio.DEFAULT_TABLES
 def _tables(**over):
     t = {
         T["SALES"]: pd.DataFrame({"itemcode": [600001], "Opening_WH_Available_Qty": [5.0], "Snapshot_Month": ["202611"]}),
-        T["FOCUS"]: pd.DataFrame({"ItemCode": [600001]}),
         T["ITEMS"]: pd.DataFrame({"ItemCode": [600001], "ItemName": ["A"], "AgencyCode": ["H"], "AgencyName": ["Hx"]}),
         T["GRN"]: pd.DataFrame({c: [1] for c in dio.RAW_SUPPLY["GRN"][1]}),
         T["TOBEGRN"]: pd.DataFrame({c: [1] for c in dio.RAW_SUPPLY["TOBEGRN"][1]}),
@@ -62,7 +61,7 @@ class Inputs(unittest.TestCase):
                 dio.materialize_inputs(FakeSpark(bad), Path(tmp), self.names())
 
     def test_empty_table_refused(self):
-        bad = _tables(**{T["FOCUS"]: pd.DataFrame({"ItemCode": []})})
+        bad = _tables(**{T["ITEMS"]: pd.DataFrame({"ItemCode": []})})
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "no rows"):
                 dio.materialize_inputs(FakeSpark(bad), Path(tmp), self.names())

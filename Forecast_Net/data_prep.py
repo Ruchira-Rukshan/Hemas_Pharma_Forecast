@@ -41,7 +41,15 @@ def ym_label(ym: int) -> str:
     return f"{ym // 100}-{ym % 100:02d}"
 
 
-def load_focus(path: Path = C.FOCUS_PATH) -> list[int]:
+def load_focus(path: Path | None = None, sales: pd.DataFrame | None = None) -> list[int]:
+    """Products for the closed-month check and the dev / final scores.
+    Default: active products (C.FOCUS_SOURCE == "active"). A path, or FORECAST_FOCUS=file, reads a fixed list."""
+    if path is None and C.FOCUS_SOURCE != "file":
+        codes = sorted(active_skus(sales))
+        if not codes:
+            raise ValueError("No active products (Statusnumber 1) in the sales feed")
+        return codes
+    path = Path(path or C.FOCUS_PATH)
     from .feed import read_table
     f = read_table(path)
     if "Code" not in f.columns and "ItemCode" in f.columns:      # Databricks table forecast_focus_items
@@ -139,7 +147,7 @@ def detect_last_closed(df: pd.DataFrame, focus: list[int], today: date | None = 
 
 
 def prepare_history(cutoff: int, last_closed: int | None = None, today: date | None = None,
-                    sales_path: Path = C.SALES_PATH, focus_path: Path = C.FOCUS_PATH,
+                    sales_path: Path = C.SALES_PATH, focus_path: Path | None = None,
                     codes: list[int] | None = None):
     """History with target column `y` (negatives -> 0), rows <= cutoff only.
 
@@ -148,7 +156,7 @@ def prepare_history(cutoff: int, last_closed: int | None = None, today: date | N
     Returns (history_df, product_list, info_dict).
     """
     raw = load_sales(sales_path)
-    focus = sorted(int(c) for c in codes) if codes is not None else load_focus(focus_path)
+    focus = sorted(int(c) for c in codes) if codes is not None else load_focus(focus_path, raw)
     auto_last, notes = detect_last_closed(raw, focus, today, strict=False)
     if last_closed is None:
         last_closed = auto_last
@@ -181,7 +189,7 @@ def prepare_history(cutoff: int, last_closed: int | None = None, today: date | N
                    "coverage_at_cutoff": round(float(at_cut["WH_End_Qty"].notna().mean()), 4) if len(at_cut) else None}
     info = {
         "sales_file": str(sales_path), "sales_sha256": sha256_file(Path(sales_path)),
-        "focus_file": str(focus_path), "focus_sha256": sha256_file(Path(focus_path)),
+        **_focus_info(focus_path, focus),
         "target_col": C.TARGET_COL, "target_negative_rows_clipped_to_0": neg,
         "cutoff": cutoff, "last_closed": last_closed, "closed_month_notes": notes,
         "focus_skus": len(focus), "focus_skus_with_history": int(h["ItemCode"].nunique()),
@@ -192,10 +200,19 @@ def prepare_history(cutoff: int, last_closed: int | None = None, today: date | N
     return h, focus, info
 
 
+def _focus_info(focus_path, focus: list[int]) -> dict:
+    """What the product list was, for the run manifest."""
+    if focus_path is None and C.FOCUS_SOURCE != "file":
+        h = hashlib.sha256(",".join(map(str, focus)).encode()).hexdigest()
+        return {"focus_file": "active products (Statusnumber 1) in the sales feed", "focus_sha256": h}
+    p = Path(focus_path or C.FOCUS_PATH)
+    return {"focus_file": str(p), "focus_sha256": sha256_file(p)}
+
+
 def actuals_for(months: list[int], last_closed: int | None = None, today: date | None = None) -> pd.DataFrame:
     """Closed actuals (ItemCode, YM, actual) for scoring. Opens future months only here."""
     raw = load_sales()
-    focus = load_focus()
+    focus = load_focus(sales=raw)
     auto_last, _ = detect_last_closed(raw, focus, today, strict=False, cap=False)   # scoring, not training
     last_closed = min(last_closed or auto_last, auto_last)
     months = [m for m in months if m <= last_closed]
@@ -246,7 +263,7 @@ def write_legacy_file(cutoff: int, out_path: Path, last_closed: int | None = Non
     All SKUs are kept (the old code filters to focus SKUs itself).
     """
     raw = load_sales()
-    focus = load_focus()
+    focus = load_focus(sales=raw)
     auto_last, notes = detect_last_closed(raw, focus, strict=False)
     last_closed = last_closed or auto_last
     if cutoff > last_closed:

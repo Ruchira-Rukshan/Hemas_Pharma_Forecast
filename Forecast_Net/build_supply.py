@@ -266,7 +266,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     from .data_prep import detect_last_closed, load_focus, load_sales
     sales_all = load_sales()
-    last_closed, notes = detect_last_closed(sales_all, load_focus(), strict=False)
+    last_closed, notes = detect_last_closed(sales_all, load_focus(sales=sales_all), strict=False)
     raw = load_raw(Path(a.raw))
     _validate(raw)
     out = Path(a.out)

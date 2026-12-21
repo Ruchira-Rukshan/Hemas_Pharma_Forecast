@@ -294,7 +294,8 @@ def run_production(args):
     sel = _load_selected()
     from .data_prep import detect_last_closed, load_focus, load_sales
     # origin = last closed month (strict: refuses a half-loaded month) unless --origin is given explicitly
-    last_closed, _ = detect_last_closed(load_sales(), load_focus(), args.today, strict=args.origin is None)
+    _sales = load_sales()
+    last_closed, _ = detect_last_closed(_sales, load_focus(sales=_sales), args.today, strict=args.origin is None)
     origin = args.origin or last_closed
     active_scope = C.SCOPE == "active"
     if active_scope:

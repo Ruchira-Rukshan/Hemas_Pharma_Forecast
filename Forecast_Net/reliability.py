@@ -51,6 +51,8 @@ def sku_signals(h: pd.DataFrame, origin_ym: int, supply: pd.DataFrame | None,
     from .benchmark import classify
     wide = h.pivot(index="ItemCode", columns="t", values="y")
     ot = ym_to_t(origin_ym)
+    # products launched after the origin have no signals yet (matters when h runs past the origin)
+    wide = wide[wide[[c for c in wide.columns if c <= ot]].notna().any(axis=1)]
     cls = classify(wide, ot).set_index("ItemCode")
     past = wide[[c for c in wide.columns if c <= ot]]
     last6 = past.iloc[:, -6:]

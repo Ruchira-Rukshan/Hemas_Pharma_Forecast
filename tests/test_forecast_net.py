@@ -58,8 +58,19 @@ class NoLeakage(unittest.TestCase):
 
 
 class OutputContract(unittest.TestCase):
+    def test_every_active_product_by_6(self):
+        h, focus, info = prepare_history(202607, today=TODAY)
+        self.assertIn("active products", info["focus_file"])
+        fc = add_cold_start(forecast_origin(build_features(h), 202607, FAST), focus, 202607)
+        self.assertEqual(len(fc), len(focus) * 6)
+        self.assertEqual(set(fc.ItemCode), set(focus))
+        self.assertFalse(fc.duplicated(["ItemCode", "Horizon"]).any())
+        self.assertTrue((fc.Forecast_Qty >= 0).all() and np.isfinite(fc.Forecast_Qty).all())
+
+    @unittest.skipUnless(C.FOCUS_PATH.exists(), "fixed 728 list not present")
     def test_728_by_6_with_cold_start(self):
-        h, focus, _ = prepare_history(202607, today=TODAY)
+        """The fixed list (FORECAST_FOCUS=file) still works as before."""
+        h, focus, _ = prepare_history(202607, today=TODAY, focus_path=C.FOCUS_PATH)
         fc = add_cold_start(forecast_origin(build_features(h), 202607, FAST), focus, 202607)
         self.assertEqual(len(fc), len(focus) * 6)
         self.assertFalse(fc.duplicated(["ItemCode", "Horizon"]).any())

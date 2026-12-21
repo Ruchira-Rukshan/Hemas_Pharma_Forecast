@@ -22,7 +22,6 @@ forecast task (notebook) databricks/run_monthly.py -> Forecast_Net/monthly_job.p
 | Key | Table | Notes |
 |---|---|---|
 | SALES | `pharma_test.frctest.sales_forecast_input_latest` | monthly frozen copy of v2 |
-| FOCUS | `pharma_test.frctest.forecast_focus_items` | from `sql/forecast_inputs.sql` |
 | ITEMS | `pharma_test.frctest.forecast_item_master` | from `sql/forecast_inputs.sql` |
 | GRN | `pharma_test.frctest.forecast_primary_grn` | from `sql/forecast_inputs.sql` |
 | TOBEGRN | `pharma_gold.default.vwtobegrns` | existing |
@@ -43,7 +42,8 @@ Re-running a month replaces that run's rows, so it never duplicates them.
 1. **Git folder:** clone `https://github.com/Ruchira-Rukshan/Hemas_Pharma_Forecast` into a Git folder (already done).
 2. **v2 view:** re-create it from `sql/sales_forecast_input_v2.sql`. Run checks 7 and 8 in
    `sql/sales_forecast_input_v2_checks.sql`.
-3. **Input objects:** run `sql/forecast_inputs.sql`. Check a should give 728 and check b about 120,000 rows.
+3. **Input objects:** run `sql/forecast_inputs.sql`. Check a (active products) should give about 800 and check b about 120,000 rows.
+   No product-list table is needed: the forecast uses the active products in the sales table.
    Check c shows the contract & costing PO table, which you'll need for step 6.
 4. **Snapshot table:** if `sales_forecast_input_snapshots` exists from an earlier run, drop it once. Then run
    `sql/job_monthly_snapshot.sql` once, which creates `sales_forecast_input_latest`.

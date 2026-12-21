@@ -25,7 +25,6 @@ import pandas as pd
 
 DEFAULT_TABLES = {
     "SALES": "pharma_test.frctest.sales_forecast_input_latest",
-    "FOCUS": "pharma_test.frctest.forecast_focus_items",
     "ITEMS": "pharma_test.frctest.forecast_item_master",
     "GRN": "pharma_test.frctest.forecast_primary_grn",
     "TOBEGRN": "pharma_gold.default.vwtobegrns",
@@ -56,7 +55,7 @@ def env_for(data_dir: Path, output_root: Path, repo_root: Path) -> dict:
     return {
         "FORECAST_DATA_DIR": str(data_dir),
         "FORECAST_SALES_PATH": str(data_dir / "sales_feed.parquet"),
-        "FORECAST_FOCUS_PATH": str(data_dir / "Master Data" / "focus_items.parquet"),
+        "FORECAST_FOCUS": "active",              # product list = active products in the sales table
         "FORECAST_AGENCY_MAP_PATH": str(data_dir / "Master Data" / "item_master.parquet"),
         "FORECAST_NET_OUTPUT": str(output_root),
         "FORECAST_SELECTED_CONFIG": str(repo_root / "Forecast_Net" / "outputs" / "selected_config.json"),
@@ -109,10 +108,6 @@ def materialize_inputs(spark, data_dir: Path, names: dict | None = None) -> dict
     if "Snapshot_Month" in sales.columns:
         summary["snapshot_month"] = str(sales["Snapshot_Month"].iloc[0])
     sales.to_parquet(data_dir / "sales_feed.parquet", index=False)
-
-    focus = read("FOCUS")
-    check_columns(focus, ["ItemCode"], names["FOCUS"])
-    focus[["ItemCode"]].to_parquet(data_dir / "Master Data" / "focus_items.parquet", index=False)
 
     items = read("ITEMS")
     check_columns(items, ["ItemCode", "ItemName", "AgencyCode", "AgencyName"], names["ITEMS"])
