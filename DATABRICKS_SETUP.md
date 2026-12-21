@@ -27,7 +27,7 @@ forecast task (notebook) databricks/run_monthly.py -> Forecast_Net/monthly_job.p
 | TOBEGRN | `pharma_gold.default.vwtobegrns` | existing |
 | OPEN_PO | `pharma_gold.default.vwopenpurchaseorders` | existing |
 | CONTRACT_PO | **set by you** (job parameter `contract_po_table`) | required; check c finds it |
-| LEAD_TIME | optional (job parameter `lead_time_table`) | lead times are estimated if empty |
+| LEAD_TIME | `pharma_test.frctest.forecast_lead_time` | view on `vwitem.PlanningPeriodInMonths`, from `sql/forecast_inputs.sql` |
 
 ### Outputs, in `pharma_test.frctest`
 | Table | What it holds |

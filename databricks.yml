@@ -15,7 +15,7 @@ variables:
     description: Contract & costing purchase-order table (found by check c in sql/forecast_inputs.sql)
     default: ""
   lead_time_table:
-    description: Optional planning-period table (code, PlanningPeriodInMonths)
+    description: Planning-period table (code, PlanningPeriodInMonths). Blank = pharma_test.frctest.forecast_lead_time
     default: ""
   output_root:
     default: /Volumes/pharma_test/frctest/forecast_net/outputs

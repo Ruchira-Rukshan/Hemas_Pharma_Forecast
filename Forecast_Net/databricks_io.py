@@ -30,7 +30,7 @@ DEFAULT_TABLES = {
     "TOBEGRN": "pharma_gold.default.vwtobegrns",
     "OPEN_PO": "pharma_gold.default.vwopenpurchaseorders",
     "CONTRACT_PO": "",          # required: contract & costing purchase orders (still to be identified)
-    "LEAD_TIME": "",            # optional: planning period per product (code, PlanningPeriodInMonths)
+    "LEAD_TIME": "pharma_test.frctest.forecast_lead_time",   # planning period per product (blank = estimate)
 }
 OUTPUT_SCHEMA_DEFAULT = "pharma_test.frctest"
 

@@ -2,7 +2,7 @@
 -- Forecast_Net inputs that are not yet a Databricks table or view.
 -- Run once in the SQL editor (re-running is safe). Then run the checks at the end.
 --
--- If factprimarygrn / dimitem live in another schema than pharma_gold.default, change the
+-- factprimarygrn is in pharma_gold.fact, dimitem and vwitem in pharma_gold.default. If they move, change the
 -- two FROM lines in forecast_primary_grn (Catalog Explorer shows where they are).
 -- =====================================================================================
 
@@ -36,10 +36,19 @@ SELECT
   g.SLEDBBD,
   g.DateManufacture,
   g.StorageLocation
-FROM pharma_gold.default.factprimarygrn g
+FROM pharma_gold.fact.factprimarygrn g
 JOIN pharma_gold.default.dimitem i ON i.Id = g.ItemId;
 
--- 3. Not needed as new objects (read directly, same columns as the old files):
+-- 3. Planned lead time per product (was LeadTime.csv: code, PlanningPeriodInMonths).
+--    vwitem carries the same planning period the old file had.
+CREATE OR REPLACE VIEW pharma_test.frctest.forecast_lead_time AS
+SELECT
+  CAST(Code AS INT)                         AS code,
+  CAST(PlanningPeriodInMonths AS INT)       AS PlanningPeriodInMonths
+FROM pharma_gold.default.vwitem
+WHERE PlanningPeriodInMonths IS NOT NULL;
+
+-- 4. Not needed as new objects (read directly, same columns as the old files):
 --      ToBeGRNs.csv            -> pharma_gold.default.vwtobegrns
 --      OpenPurchaseOrders.csv  -> pharma_gold.default.vwopenpurchaseorders
 --      sales.csv + month_end_stock.csv -> pharma_test.frctest.sales_forecast_input_latest
@@ -58,14 +67,31 @@ FROM pharma_test.frctest.forecast_primary_grn;
 
 -- c. Where do the contract & costing POs live? (was ConractandCostingPurchaseOrder.csv:
 --    PONumber 46xxxxxxxx / 49xxxxxxxx, POQuantity, POCreateDate, QuantityToBeDelivered).
---    Lists every table or view with a POCreateDate or POQuantity column.
-SELECT table_catalog, table_schema, table_name, column_name
-FROM system.information_schema.columns
-WHERE lower(column_name) IN ('pocreatedate', 'poquantity', 'quantitytobedelivered')
-ORDER BY table_catalog, table_schema, table_name;
+--    Searched one catalog at a time, so it stays fast. The old file most likely came from the
+--    SQL Server DW, so start with c1.
+-- c1. SQL Server DW (columns)
+SELECT table_schema, table_name, column_name
+FROM sqlserver_dw.information_schema.columns
+WHERE lower(column_name) IN ('pocreatedate', 'poquantity', 'quantitytobedelivered', 'agreementno')
+ORDER BY table_schema, table_name;
 
--- d. Is there a lead-time / planning-period table? (was LeadTime.csv: code, PlanningPeriodInMonths)
-SELECT table_catalog, table_schema, table_name, column_name
-FROM system.information_schema.columns
-WHERE lower(column_name) LIKE '%planningperiod%' OR lower(column_name) LIKE '%leadtime%'
-ORDER BY table_catalog, table_schema, table_name;
+-- c2. SQL Server DW (table names)
+SELECT table_schema, table_name, table_type
+FROM sqlserver_dw.information_schema.tables
+WHERE lower(table_name) LIKE '%contract%' OR lower(table_name) LIKE '%costing%'
+   OR lower(table_name) LIKE '%purchaseorder%' OR lower(table_name) LIKE '%conract%'
+ORDER BY table_schema, table_name;
+
+-- c3. Gold catalog (columns and table names)
+SELECT table_schema, table_name, column_name
+FROM pharma_gold.information_schema.columns
+WHERE lower(column_name) IN ('pocreatedate', 'poquantity', 'quantitytobedelivered', 'agreementno')
+   OR lower(table_name) LIKE '%contract%' OR lower(table_name) LIKE '%costing%'
+ORDER BY table_schema, table_name;
+
+-- d. Lead-time view: how many products, and the spread of months. The old LeadTime.csv had
+--    9,992 products: 0:298, 1:1428, 2:731, 3:5935, 4:1446, 5:74, 6:71, 7:6, 8:3.
+SELECT PlanningPeriodInMonths, count(*) AS products
+FROM pharma_test.frctest.forecast_lead_time
+GROUP BY PlanningPeriodInMonths
+ORDER BY PlanningPeriodInMonths;

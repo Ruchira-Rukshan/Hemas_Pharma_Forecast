@@ -20,6 +20,7 @@ def _tables(**over):
         T["TOBEGRN"]: pd.DataFrame({c: [1] for c in dio.RAW_SUPPLY["TOBEGRN"][1]}),
         T["OPEN_PO"]: pd.DataFrame({c: [1] for c in dio.RAW_SUPPLY["OPEN_PO"][1]}),
         "cat.sch.contract_po": pd.DataFrame({c: [1] for c in dio.RAW_SUPPLY["CONTRACT_PO"][1]}),
+        T["LEAD_TIME"]: pd.DataFrame({"code": [600001], "PlanningPeriodInMonths": [3]}),
     }
     t.update(over)
     return t
@@ -38,10 +39,15 @@ class Inputs(unittest.TestCase):
                              ["Code", "Name", "AgencyCode", "AgencyName"])
             for f in ("PrimaryGRN.csv", "ToBeGRNs.csv", "OpenPurchaseOrders.csv", "ConractandCostingPurchaseOrder.csv"):
                 self.assertTrue((d / "raw_supply" / f).exists(), f)
-            self.assertFalse((d / "raw_supply" / "LeadTime.csv").exists())      # optional, not set
+            self.assertTrue((d / "raw_supply" / "LeadTime.csv").exists())
             self.assertEqual(s["snapshot_month"], "202611")
             env = dio.env_for(d, d / "out", Path("/repo"))
             self.assertTrue(env["FORECAST_SALES_PATH"].endswith("sales_feed.parquet"))
+
+    def test_lead_time_optional(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dio.materialize_inputs(FakeSpark(_tables()), Path(tmp), dict(self.names(), LEAD_TIME=""))
+            self.assertFalse((Path(tmp) / "raw_supply" / "LeadTime.csv").exists())
 
     def test_contract_table_required(self):
         with tempfile.TemporaryDirectory() as tmp:
