@@ -15,7 +15,7 @@ dbutils.widgets.text("contract_po_table", "", "Contract & costing PO table (blan
 dbutils.widgets.text("lead_time_table", "", "Lead-time table (blank = forecast_lead_time)")
 dbutils.widgets.text("output_root", "/Volumes/pharma_test/frctest/forecast_net/outputs", "Run history folder (Volume)")
 dbutils.widgets.text("output_schema", "pharma_test.frctest", "Schema for result tables")
-dbutils.widgets.text("max_train_month", "202610", "Last month allowed for training (blank = no limit)")
+dbutils.widgets.text("max_train_month", "202610", "Training cap (lifts itself once the next month closes)")
 
 # COMMAND ----------
 

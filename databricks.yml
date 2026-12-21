@@ -22,7 +22,7 @@ variables:
   output_schema:
     default: pharma_test.frctest
   max_train_month:
-    description: Last month allowed for training. 202610 keeps November 2026 test-only; set "" when that rule ends.
+    description: Last month allowed for training. 202610 keeps November 2026 test-only; the job lifts it by itself once December 2026 has closed.
     default: "202610"
 
 resources:
@@ -34,7 +34,7 @@ resources:
         timezone_id: Asia/Colombo
         pause_status: PAUSED                         # un-pause in the Jobs page after the first good run
       email_notifications:
-        on_failure: []                               # add addresses here
+        on_failure: []                               # e.g. [ "planning-team@yourcompany.com" ]
       tasks:
         - task_key: snapshot
           description: Freeze the closed month into sales_forecast_input_latest (with quality gates)

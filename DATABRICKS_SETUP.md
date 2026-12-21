@@ -13,7 +13,7 @@ forecast task (notebook) databricks/run_monthly.py -> Forecast_Net/monthly_job.p
   1. read the input tables (below) into a temporary folder on the cluster
   2. rebuild supply files from GRN / PO tables
   3. production forecast (MLflow: settings, metrics, 6 models)
-  4. score last month's forecast
+  4. score every earlier forecast (last 6 months) whose months have closed since
   5. shortage list
   6. write Delta tables
 ```
@@ -77,12 +77,14 @@ databricks bundle deploy --var warehouse_id=<id>
 ```
 It creates the same job, paused.
 
-### The one setting to decide: `max_train_month`
-`202610` keeps November 2026 test-only, as agreed. With that limit the job always forecasts from
-October 2026. When December has closed and that rule ends, set it to blank. The job then trains on every
-closed month and forecasts from the latest one.
+### The November rule (`max_train_month`): handled by the job
+`202610` keeps November 2026 test-only, as agreed, so a run in December 2026 forecasts from October.
+The job lifts the rule by itself once the snapshot is two months past it: the January 2027 run
+(snapshot December 2026) trains on every closed month, forecasts from December, and scores the
+October forecast on November and December. The run report says which way it went (`training_cap`).
+Nothing to change by hand.
 
 ## Local check
 `python -m experiments.local_job_check <folder>` runs the whole job on the local data, served as fake tables.
-On 17 Dec 2026 it produced the same forecast as the v2 trial run, on every product. A second run scored the
-first and wrote the scores table.
+On 17 Dec 2026 it produced the same forecast as the v2 trial run, on every product. On 21 Dec 2026 a
+second run scored an earlier forecast and wrote the scores table.

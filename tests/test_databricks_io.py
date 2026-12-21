@@ -146,5 +146,43 @@ class Outputs(unittest.TestCase):
         self.assertEqual(set(spark.saved["s.forecast_net_scores"][0].Run_Id), {"production_202609_a"})
 
 
+class MonthlyJobRules(unittest.TestCase):
+    def test_cap_kept_while_test_month_is_latest(self):
+        from Forecast_Net.monthly_job import effective_cap
+        self.assertEqual(effective_cap("202610", "202611")[0], "202610")     # December 2026 run
+        self.assertEqual(effective_cap("202610", None)[0], "202610")
+
+    def test_cap_lifts_once_next_month_closes(self):
+        from Forecast_Net.monthly_job import effective_cap
+        self.assertEqual(effective_cap("202610", "202612")[0], "")           # January 2027 run
+        self.assertEqual(effective_cap("202612", "202702")[0], "")           # across a year end
+        self.assertEqual(effective_cap("", "202611")[0], "")
+
+    def test_score_history_scores_recent_earlier_runs_only(self):
+        from Forecast_Net.monthly_job import score_history
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for o in (202604, 202609, 202610, 202612):
+                d = root / "production" / f"production_{o}_x"
+                d.mkdir(parents=True)
+                (d / "manifest.json").write_text("{}")
+            calls = []
+
+            class RF:
+                @staticmethod
+                def main(argv):
+                    calls.append(int(argv[2]))
+                    if int(argv[2]) == 202609:
+                        raise SystemExit("none of the forecast months are closed yet")
+                    pd.DataFrame({"run": [f"production_{argv[2]}_x"], "Horizon": ["M+1"], "WAPE": [1.0]}) \
+                      .to_csv(root / "live_scores.csv", index=False)
+
+            scores, done, skipped = score_history(RF, root, 202612)
+            self.assertEqual(calls, [202609, 202610])        # 202604 is more than 6 months back
+            self.assertEqual(done, [202610])
+            self.assertIn(202609, skipped)
+            self.assertEqual(set(scores.run), {"production_202610_x"})
+
+
 if __name__ == "__main__":
     unittest.main()
