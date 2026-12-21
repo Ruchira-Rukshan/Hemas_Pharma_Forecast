@@ -56,6 +56,14 @@ Re-running a month replaces that run's rows, so it never duplicates them.
 7. **First real run:** set `mode` = `monthly`, then run all. Check the new tables `forecast_net_forecast_latest`
    and `forecast_net_shortages_latest`, and the MLflow experiment `/Shared/hemas_forecast_net`.
 
+## When SQL Server is down
+The contract & costing POs are read live from SQL Server (`sqlserver_dw`). Each time the job reads
+them, it saves a copy in `pharma_test.frctest.forecast_contract_po_saved`. If SQL Server cannot be
+reached, the job uses the saved copy instead of failing, and the run report shows
+`saved_copy_used` with the date of the copy.
+
+The first run needs the connection, because there is no saved copy yet.
+
 ## The monthly job
 The simplest way is the Jobs page: **Jobs & Pipelines → Create job**.
 - **Task 1, SQL:** file `sql/job_monthly_snapshot.sql`, run on your SQL warehouse.

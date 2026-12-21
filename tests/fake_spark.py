@@ -36,6 +36,8 @@ class _Writer:
         s = self.df.spark
         s.saved.setdefault(name, []).append(self.df.pdf)
         s.existing.add(name)
+        if self.opts.get("mode") == "overwrite":
+            s.tables[name] = self.df.pdf
 
 
 class _Catalog:
@@ -43,15 +45,18 @@ class _Catalog:
         self.spark = spark
 
     def tableExists(self, name):
-        return name in self.spark.existing
+        return name in self.spark.existing or name in self.spark.tables
 
 
 class FakeSpark:
     def __init__(self, tables):
         self.tables, self.saved, self.sql_log, self.existing = tables, {}, [], set()
+        self.broken = set()
         self.catalog = _Catalog(self)
 
     def table(self, name):
+        if name in self.broken:
+            raise RuntimeError(f"[FAILED_JDBC.CONNECTION] cannot reach source of {name}")
         if name not in self.tables:
             raise KeyError(f"table not found: {name}")
         return FakeDF(self.tables[name], self)

@@ -52,6 +52,8 @@ WHERE PlanningPeriodInMonths IS NOT NULL;
 --    the "Conract" spelling). Read through the federated SQL Server DW catalog, so this view needs
 --    the sqlserver_dw connection to be up. If the data team lands the table in pharma_gold, change
 --    only the FROM line.
+--    Every good read by the monthly job is saved to pharma_test.frctest.forecast_contract_po_saved.
+--    When SQL Server cannot be reached, the job uses that saved copy and says so in its report.
 CREATE OR REPLACE VIEW pharma_test.frctest.forecast_contract_po AS
 SELECT
   CAST(ItemCode AS INT)              AS ItemCode,

@@ -77,6 +77,41 @@ class Inputs(unittest.TestCase):
                 dio.materialize_inputs(FakeSpark(bad), Path(tmp), self.names())
 
 
+class SavedCopy(unittest.TestCase):
+    """Contract POs come live from SQL Server; a saved copy keeps the job running when it is down."""
+    SAVED = dio.DEFAULT_SAVED["CONTRACT_PO"]
+
+    def names(self):
+        return dict(T, CONTRACT_PO="cat.sch.contract_po")
+
+    def test_good_read_refreshes_saved_copy(self):
+        spark = FakeSpark(_tables())
+        with tempfile.TemporaryDirectory() as tmp:
+            s = dio.materialize_inputs(spark, Path(tmp), self.names())
+        self.assertEqual(s["saved_copy_used"], {})
+        self.assertIn("Saved_At_UTC", spark.tables[self.SAVED].columns)
+
+    def test_connection_down_uses_saved_copy(self):
+        spark = FakeSpark(_tables())
+        with tempfile.TemporaryDirectory() as tmp:
+            dio.materialize_inputs(spark, Path(tmp), self.names())          # month 1: saves a copy
+        spark.broken.add("cat.sch.contract_po")                           # month 2: SQL Server down
+        with tempfile.TemporaryDirectory() as tmp:
+            s = dio.materialize_inputs(spark, Path(tmp), self.names())
+            got = pd.read_csv(Path(tmp) / "raw_supply" / "ConractandCostingPurchaseOrder.csv")
+        self.assertIn("CONTRACT_PO", s["saved_copy_used"])
+        self.assertIn("FAILED_JDBC", s["saved_copy_used"]["CONTRACT_PO"]["error"])
+        self.assertNotIn("Saved_At_UTC", got.columns)
+        self.assertEqual(len(got), 1)
+
+    def test_connection_down_and_no_copy_explains(self):
+        spark = FakeSpark(_tables())
+        spark.broken.add("cat.sch.contract_po")
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(RuntimeError, "no saved copy"):
+                dio.materialize_inputs(spark, Path(tmp), self.names())
+
+
 class Outputs(unittest.TestCase):
     def test_clean_columns_and_types(self):
         df = pd.DataFrame({"Lost 6m (qty)": [1], "Next-Delivery": [None], "x": ["a"]})

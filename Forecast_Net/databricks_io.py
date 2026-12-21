@@ -34,6 +34,11 @@ DEFAULT_TABLES = {
 }
 OUTPUT_SCHEMA_DEFAULT = "pharma_test.frctest"
 
+# Inputs read live from another system (federated SQL Server). Each good read is saved to a Delta
+# table; when the live read fails (e.g. FAILED_JDBC.CONNECTION) the job uses that saved copy and
+# says so in the run report. Override with FORECAST_SAVED_<KEY>.
+DEFAULT_SAVED = {"CONTRACT_PO": "pharma_test.frctest.forecast_contract_po_saved"}
+
 # columns the forecast code reads from each supply input (old file name -> required columns)
 RAW_SUPPLY = {
     "GRN": ("PrimaryGRN.csv", ["DocDate", "ItemCode", "Qty", "PurchaseOrderNumber"]),
@@ -47,6 +52,10 @@ RAW_SUPPLY = {
 
 def tables() -> dict:
     return {k: os.environ.get(f"FORECAST_TABLE_{k}", v) for k, v in DEFAULT_TABLES.items()}
+
+
+def saved_tables() -> dict:
+    return {k: os.environ.get(f"FORECAST_SAVED_{k}", v) for k, v in DEFAULT_SAVED.items()}
 
 
 def env_for(data_dir: Path, output_root: Path, repo_root: Path) -> dict:
@@ -83,9 +92,10 @@ def check_columns(df: pd.DataFrame, need: list[str], name: str) -> None:
         raise ValueError(f"{name} is missing columns {missing} (has {list(df.columns)[:20]})")
 
 
-def materialize_inputs(spark, data_dir: Path, names: dict | None = None) -> dict:
+def materialize_inputs(spark, data_dir: Path, names: dict | None = None, saved: dict | None = None) -> dict:
     """Read every input table into `data_dir` in the layout Forecast_Net reads. Returns a summary."""
     names = names or tables()
+    saved = saved_tables() if saved is None else saved
     if not names.get("CONTRACT_PO"):
         raise ValueError("No table set for contract & costing purchase orders. Run check c in "
                          "sql/forecast_inputs.sql, then set FORECAST_TABLE_CONTRACT_PO (job parameter "
@@ -93,7 +103,8 @@ def materialize_inputs(spark, data_dir: Path, names: dict | None = None) -> dict
     data_dir = Path(data_dir)
     (data_dir / "Master Data").mkdir(parents=True, exist_ok=True)
     (data_dir / "raw_supply").mkdir(parents=True, exist_ok=True)
-    summary = {"read_at_utc": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    now = datetime.now(timezone.utc).isoformat()
+    summary = {"read_at_utc": now, "tables": {}, "saved_copy_used": {}}
 
     def read(key):
         df = to_pandas(spark.table(names[key]))
@@ -118,12 +129,41 @@ def materialize_inputs(spark, data_dir: Path, names: dict | None = None) -> dict
     for key, (fname, need) in RAW_SUPPLY.items():
         if not names.get(key):
             continue                                   # only LEAD_TIME may be empty here
-        df = read(key)
-        check_columns(df, need, names[key])
+        if key in saved and saved[key]:
+            df = _read_or_saved(spark, key, names[key], saved[key], need, now, summary)
+        else:
+            df = read(key)
+            check_columns(df, need, names[key])
         df.to_csv(data_dir / "raw_supply" / fname, index=False)
 
     (data_dir / "inputs_summary.json").write_text(json.dumps(summary, indent=2, default=str))
     return summary
+
+
+def _read_or_saved(spark, key, table, saved_table, need, now, summary) -> pd.DataFrame:
+    """Live read; on success refresh the saved copy, on failure fall back to it."""
+    try:
+        df = to_pandas(spark.table(table))
+        if df.empty:
+            raise ValueError(f"{table} returned no rows")
+    except Exception as e:                                  # connection down, view broken, empty
+        if not spark.catalog.tableExists(saved_table):
+            raise RuntimeError(
+                f"Cannot read {table} ({str(e)[:200]}) and there is no saved copy {saved_table} yet. "
+                f"Fix the connection and re-run (the first good read creates the saved copy).") from e
+        df = to_pandas(spark.table(saved_table))
+        at = str(df["Saved_At_UTC"].max()) if "Saved_At_UTC" in df.columns else "unknown"
+        df = df.drop(columns=["Saved_At_UTC"], errors="ignore")
+        check_columns(df, need, saved_table)
+        summary["tables"][key] = {"table": saved_table, "rows": len(df)}
+        summary["saved_copy_used"][key] = {"live_table": table, "saved_at_utc": at, "error": str(e)[:300]}
+        print(f"[inputs] WARNING: {table} could not be read; using the saved copy from {at} ({len(df)} rows)")
+        return df
+    check_columns(df, need, table)
+    summary["tables"][key] = {"table": table, "rows": len(df)}
+    spark.createDataFrame(for_spark(df.assign(Saved_At_UTC=now))).write.format("delta") \
+         .mode("overwrite").option("overwriteSchema", "true").saveAsTable(saved_table)
+    return df
 
 
 # ------------------------------------------------------------------ writing ----
