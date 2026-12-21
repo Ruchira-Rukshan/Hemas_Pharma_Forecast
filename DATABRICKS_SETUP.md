@@ -26,7 +26,7 @@ forecast task (notebook) databricks/run_monthly.py -> Forecast_Net/monthly_job.p
 | GRN | `pharma_test.frctest.forecast_primary_grn` | from `sql/forecast_inputs.sql` |
 | TOBEGRN | `pharma_gold.default.vwtobegrns` | existing |
 | OPEN_PO | `pharma_gold.default.vwopenpurchaseorders` | existing |
-| CONTRACT_PO | **set by you** (job parameter `contract_po_table`) | required; check c finds it |
+| CONTRACT_PO | `pharma_test.frctest.forecast_contract_po` | view on `sqlserver_dw.dbo.vwconractandcostingpurchaseorder` (federated: needs the SQL Server connection) |
 | LEAD_TIME | `pharma_test.frctest.forecast_lead_time` | view on `vwitem.PlanningPeriodInMonths`, from `sql/forecast_inputs.sql` |
 
 ### Outputs, in `pharma_test.frctest`
@@ -44,13 +44,13 @@ Re-running a month replaces that run's rows, so it never duplicates them.
    `sql/sales_forecast_input_v2_checks.sql`.
 3. **Input objects:** run `sql/forecast_inputs.sql`. Check a (active products) should give about 800 and check b about 120,000 rows.
    No product-list table is needed: the forecast uses the active products in the sales table.
-   Check c shows the contract & costing PO table, which you'll need for step 6.
+   It also creates `forecast_lead_time` and `forecast_contract_po`; check e compares the PO view with the old file.
 4. **Snapshot table:** if `sales_forecast_input_snapshots` exists from an earlier run, drop it once. Then run
    `sql/job_monthly_snapshot.sql` once, which creates `sales_forecast_input_latest`.
 5. **Run history folder:** in the Volume `forecast_net`, delete the test folders and create one folder `outputs`.
 6. **Test the inputs:** open `databricks/run_monthly.py` on a cluster with **15.4 LTS ML** or newer. Set:
    - `mode` = `inputs_only`
-   - `contract_po_table` = the table from step 3
+   - `contract_po_table` = blank (uses `forecast_contract_po`)
 
    Run all. It reads every table and prints the row counts. Nothing is written.
 7. **First real run:** set `mode` = `monthly`, then run all. Check the new tables `forecast_net_forecast_latest`
@@ -60,12 +60,12 @@ Re-running a month replaces that run's rows, so it never duplicates them.
 The simplest way is the Jobs page: **Jobs & Pipelines → Create job**.
 - **Task 1, SQL:** file `sql/job_monthly_snapshot.sql`, run on your SQL warehouse.
 - **Task 2, notebook:** `databricks/run_monthly.py`, depends on task 1, with parameters `mode=monthly` and
-  `contract_po_table=...`. Use a job cluster with the 15.4 LTS ML runtime.
+  `contract_po_table` left blank. Use a job cluster with the 15.4 LTS ML runtime.
 - **Schedule:** 07:00 on the 5th of each month, Asia/Colombo.
 
 Or deploy `databricks.yml` with the Databricks CLI:
 ```
-databricks bundle deploy --var warehouse_id=<id> --var contract_po_table=<table>
+databricks bundle deploy --var warehouse_id=<id>
 ```
 It creates the same job, paused.
 

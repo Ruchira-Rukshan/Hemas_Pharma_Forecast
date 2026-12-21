@@ -11,7 +11,7 @@ This module does NOT import Forecast_Net.config at import time: the run notebook
 FORECAST_* environment variables (see `env_for`) before config is imported.
 
 Table names can be changed with environment variables (FORECAST_TABLE_<KEY>), e.g.
-FORECAST_TABLE_CONTRACT_PO=pharma_gold.default.<table>.
+FORECAST_TABLE_CONTRACT_PO=pharma_gold.fact.<table>.
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ DEFAULT_TABLES = {
     "GRN": "pharma_test.frctest.forecast_primary_grn",
     "TOBEGRN": "pharma_gold.default.vwtobegrns",
     "OPEN_PO": "pharma_gold.default.vwopenpurchaseorders",
-    "CONTRACT_PO": "",          # required: contract & costing purchase orders (still to be identified)
-    "LEAD_TIME": "pharma_test.frctest.forecast_lead_time",   # planning period per product (blank = estimate)
+    "CONTRACT_PO": "pharma_test.frctest.forecast_contract_po",   # contract & costing POs (view on sqlserver_dw)
+    "LEAD_TIME": "pharma_test.frctest.forecast_lead_time",          # planning period per product (blank = estimate)
 }
 OUTPUT_SCHEMA_DEFAULT = "pharma_test.frctest"
 

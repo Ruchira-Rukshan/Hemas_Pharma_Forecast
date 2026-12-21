@@ -48,7 +48,23 @@ SELECT
 FROM pharma_gold.default.vwitem
 WHERE PlanningPeriodInMonths IS NOT NULL;
 
--- 4. Not needed as new objects (read directly, same columns as the old files):
+-- 4. Contract & costing purchase orders (was ConractandCostingPurchaseOrder.csv; the source keeps
+--    the "Conract" spelling). Read through the federated SQL Server DW catalog, so this view needs
+--    the sqlserver_dw connection to be up. If the data team lands the table in pharma_gold, change
+--    only the FROM line.
+CREATE OR REPLACE VIEW pharma_test.frctest.forecast_contract_po AS
+SELECT
+  CAST(ItemCode AS INT)              AS ItemCode,
+  CAST(PONumber AS STRING)           AS PONumber,
+  CAST(POQuantity AS DOUBLE)         AS POQuantity,
+  CAST(POCreateDate AS DATE)         AS POCreateDate,
+  CAST(QuantityToBeDelivered AS DOUBLE) AS QuantityToBeDelivered,
+  AgreementNo,
+  SupplierCode,
+  SupplierName
+FROM sqlserver_dw.dbo.vwconractandcostingpurchaseorder;
+
+-- 5. Not needed as new objects (read directly, same columns as the old files):
 --      ToBeGRNs.csv            -> pharma_gold.default.vwtobegrns
 --      OpenPurchaseOrders.csv  -> pharma_gold.default.vwopenpurchaseorders
 --      sales.csv + month_end_stock.csv -> pharma_test.frctest.sales_forecast_input_latest
@@ -95,3 +111,13 @@ SELECT PlanningPeriodInMonths, count(*) AS products
 FROM pharma_test.frctest.forecast_lead_time
 GROUP BY PlanningPeriodInMonths
 ORDER BY PlanningPeriodInMonths;
+
+-- e. Contract PO view vs the old file. The old file had 60,506 rows, 18,141 POs,
+--    POCreateDate 2019-05-02 .. 2026-11-28, PO prefixes 49: 30,347 / 47: 18,618 / 46: 11,518 / 45: 23.
+SELECT count(*) AS rows, count(DISTINCT PONumber) AS pos,
+       MIN(POCreateDate) AS first_po, MAX(POCreateDate) AS last_po,
+       SUM(CASE WHEN left(PONumber, 2) = '49' THEN 1 ELSE 0 END) AS po_49,
+       SUM(CASE WHEN left(PONumber, 2) = '47' THEN 1 ELSE 0 END) AS po_47,
+       SUM(CASE WHEN left(PONumber, 2) = '46' THEN 1 ELSE 0 END) AS po_46,
+       SUM(CASE WHEN ItemCode IS NULL THEN 1 ELSE 0 END) AS missing_itemcode
+FROM pharma_test.frctest.forecast_contract_po;

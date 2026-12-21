@@ -52,7 +52,11 @@ class Inputs(unittest.TestCase):
     def test_contract_table_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "contract & costing"):
-                dio.materialize_inputs(FakeSpark(_tables()), Path(tmp), dict(T))
+                dio.materialize_inputs(FakeSpark(_tables()), Path(tmp), dict(T, CONTRACT_PO=""))
+
+    def test_defaults_name_every_input(self):
+        self.assertTrue(all(dio.DEFAULT_TABLES[k] for k in dio.DEFAULT_TABLES))
+        self.assertEqual(dio.DEFAULT_TABLES["CONTRACT_PO"], "pharma_test.frctest.forecast_contract_po")
 
     def test_old_sales_table_refused(self):
         bad = _tables(**{T["SALES"]: pd.DataFrame({"itemcode": [1]})})
