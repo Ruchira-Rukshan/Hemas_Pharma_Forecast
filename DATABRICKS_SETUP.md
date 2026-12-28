@@ -93,13 +93,13 @@ always show the latest run, so the dashboard updates by itself after each monthl
 | Page | What it shows |
 |---|---|
 | Overview | products forecast, next month's units, urgent shortages, last month's error, actual vs forecast trend, forecast by agency |
-| Forecast | one row per product: last month's actual vs our forecast vs the sales team's forecast (`factuploadforecast`, newest saved version) with each one's error; next month's forecast and range vs the sales team's; L3M average, stock, cover. Counters compare both forecasts' error on last month |
+| Forecast | one row per product: last month's actual vs our forecast vs the sales team's forecast (`factuploadforecast`, newest saved version) with each one's error; next month's forecast and range vs the sales team's; L3M average, stock, cover; budget (`factprimarybudget`), actual vs budget, both forecasts vs budget, LKR values (distributor price from `dimdistributorprice`), annual budget and financial-year progress. Counters compare both forecasts' error on last month and show budget achievement. The actual-vs-forecast charts also draw the budget |
 | Product forecast | filters for agency, product, reliability; actual vs forecast chart; forecast table with the 80% range |
 | Shortages | filters for agency and priority; sales at risk by agency; the shortage list with actions |
 | Accuracy | forecast error by month against the 3-month average; every score |
 
 **Set it up once, after the first monthly run:**
-1. Run `sql/dashboard_views.sql` in the SQL editor. Checks a–d should show about 800 products,
+1. Run `sql/dashboard_views.sql` in the SQL editor. Checks a–g should show about 800 products,
    actual months up to the last closed month, and the shortages by priority.
 2. In your Git folder, open `databricks/dashboards/forecast_net.lvdash.json`. It opens as a
    dashboard draft. (Or go to **Dashboards → Create → Import dashboard from file**.)

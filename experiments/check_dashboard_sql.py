@@ -28,6 +28,23 @@ def tr(sql: str) -> str:
     return sqlglot.transpile(sql, read="databricks", write="duckdb")[0]
 
 
+def _budget_and_price(dimitem: pd.DataFrame) -> dict:
+    """Stand-ins for factprimarybudget / dimdistributorprice in their Databricks shape (ItemId keys,
+    yyyyMMdd month ids), built from the local placeholder Budget.xlsx. Every price is written twice
+    with different values, like a table with several price lists, to test that budget rows never double."""
+    code_to_id = dict(zip(pd.to_numeric(dimitem.Code, errors="coerce"), dimitem.Id))
+    b = pd.read_excel(ROOT / "data" / "Master Data" / "Budget.xlsx")
+    months = [c for c in b.columns if "-" in str(c)]
+    long = b.melt(id_vars=["ItemCode", "BudgetPrice"], value_vars=months, var_name="m", value_name="Qty")
+    long["DateId"] = pd.to_datetime(long.m, format="%b-%y").dt.strftime("%Y%m%d").astype(int)
+    long["ItemId"] = long.ItemCode.map(code_to_id)
+    long = long.dropna(subset=["ItemId"])
+    budget = long.assign(Value=long.Qty * long.BudgetPrice)[["DateId", "ItemId", "Qty", "Value"]]
+    price = long[["ItemId", "DateId"]].rename(columns={"DateId": "MonthId"}).assign(UnitPrice=120.0)
+    price = pd.concat([price, price.assign(UnitPrice=100.0)], ignore_index=True)
+    return {"fact.factprimarybudget": budget, "dimension.dimdistributorprice": price}
+
+
 def main(out):
     out = Path(out)
     con = duckdb.connect()
@@ -35,6 +52,7 @@ def main(out):
     con.execute("CREATE SCHEMA pharma_test.frctest")
     con.execute("ATTACH ':memory:' AS pharma_gold")
     con.execute("CREATE SCHEMA pharma_gold.fact")
+    con.execute("CREATE SCHEMA pharma_gold.dimension")
     run = sorted(glob.glob(str(out / "production" / "production_*_2*")))[-1]
     man = json.loads((Path(run) / "manifest.json").read_text())
     stamp = dict(Run_Id=Path(run).name, Origin_YM=man["origin"], Created_At_UTC=man.get("completed_at_utc"),
@@ -57,6 +75,7 @@ def main(out):
         "fact.factuploadforecast": pd.read_excel(ROOT / "data" / "dw_exports" / "factuploadforecast.xlsx"),
         "main.dimitem": pd.read_excel(ROOT / "data" / "dw_exports" / "dimitem.xlsx", usecols=["Id", "Code"]),
     }
+    gold.update(_budget_and_price(gold["main.dimitem"]))
     for name, df in list(tables.items()) + [(f"@{k}", v) for k, v in gold.items()]:
         df = for_spark(df)
         con.register("tmp_df", df)

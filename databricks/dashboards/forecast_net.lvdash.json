@@ -41,6 +41,17 @@
       ]
     },
     {
+      "name": "fct_budget",
+      "displayName": "Budget achievement",
+      "queryLines": [
+        "SELECT\n",
+        "  round(100 * sum(Last_Actual) / sum(Last_Budget), 1)  AS Achievement_Pct,\n",
+        "  round(100 * sum(FYTD_Actual) / sum(FY_Budget), 1)    AS FY_Progress_Pct\n",
+        "FROM pharma_test.frctest.dash_forecast_table\n",
+        "WHERE Last_Budget > 0 AND FY_Budget > 0\n"
+      ]
+    },
+    {
       "name": "short",
       "displayName": "Shortages (latest run)",
       "queryLines": [
@@ -825,7 +836,131 @@
         },
         {
           "widget": {
-            "name": "table_018",
+            "name": "counter_018",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "next_budget",
+                      "expression": "SUM(`Next_Budget`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "next_budget",
+                  "displayName": "Next month: budget (units)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Next month: budget (units)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_019",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_budget",
+                  "fields": [
+                    {
+                      "name": "achievement",
+                      "expression": "MAX(`Achievement_Pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "achievement",
+                  "displayName": "Last month: actual vs budget %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last month: actual vs budget %",
+                "showDescription": true,
+                "description": "All products with a budget."
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 8,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_020",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_budget",
+                  "fields": [
+                    {
+                      "name": "fy_progress",
+                      "expression": "MAX(`FY_Progress_Pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "fy_progress",
+                  "displayName": "Financial year so far: actual / annual budget %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Financial year so far: actual / annual budget %",
+                "showDescription": true,
+                "description": "April to last closed month."
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 8,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "table_021",
             "queries": [
               {
                 "name": "main_query",
@@ -873,6 +1008,14 @@
                       "expression": "`Closer_To_Actual`"
                     },
                     {
+                      "name": "Last_Budget",
+                      "expression": "`Last_Budget`"
+                    },
+                    {
+                      "name": "Achievement_Pct",
+                      "expression": "`Achievement_Pct`"
+                    },
+                    {
                       "name": "Next_Month",
                       "expression": "`Next_Month`"
                     },
@@ -897,6 +1040,34 @@
                       "expression": "`Sys_vs_Team_Pct`"
                     },
                     {
+                      "name": "Next_Budget",
+                      "expression": "`Next_Budget`"
+                    },
+                    {
+                      "name": "Sys_vs_Budget_Pct",
+                      "expression": "`Sys_vs_Budget_Pct`"
+                    },
+                    {
+                      "name": "Team_vs_Budget_Pct",
+                      "expression": "`Team_vs_Budget_Pct`"
+                    },
+                    {
+                      "name": "Unit_Price",
+                      "expression": "`Unit_Price`"
+                    },
+                    {
+                      "name": "Next_Sys_Value",
+                      "expression": "`Next_Sys_Value`"
+                    },
+                    {
+                      "name": "Next_Team_Value",
+                      "expression": "`Next_Team_Value`"
+                    },
+                    {
+                      "name": "Next_Budget_Value",
+                      "expression": "`Next_Budget_Value`"
+                    },
+                    {
                       "name": "MoM_Pct",
                       "expression": "`MoM_Pct`"
                     },
@@ -915,6 +1086,18 @@
                     {
                       "name": "Cover_Months",
                       "expression": "`Cover_Months`"
+                    },
+                    {
+                      "name": "FY_Budget",
+                      "expression": "`FY_Budget`"
+                    },
+                    {
+                      "name": "FYTD_Actual",
+                      "expression": "`FYTD_Actual`"
+                    },
+                    {
+                      "name": "FY_Progress_Pct",
+                      "expression": "`FY_Progress_Pct`"
                     },
                     {
                       "name": "Reliability",
@@ -1211,6 +1394,62 @@
                     "displayName": "Closer"
                   },
                   {
+                    "fieldName": "Last_Budget",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100010,
+                    "title": "Last_Budget",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Budget",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Achievement_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100011,
+                    "title": "Achievement_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Actual vs budget %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
                     "fieldName": "Next_Month",
                     "booleanValues": [
                       "false",
@@ -1227,7 +1466,7 @@
                     "type": "date",
                     "displayAs": "datetime",
                     "visible": true,
-                    "order": 100010,
+                    "order": 100012,
                     "title": "Next_Month",
                     "allowSearch": false,
                     "alignContent": "left",
@@ -1255,7 +1494,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100011,
+                    "order": 100013,
                     "title": "Next_Sys_Forecast",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1283,7 +1522,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100012,
+                    "order": 100014,
                     "title": "Next_Low_80",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1311,7 +1550,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100013,
+                    "order": 100015,
                     "title": "Next_High_80",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1339,7 +1578,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100014,
+                    "order": 100016,
                     "title": "Next_Team_Forecast",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1367,7 +1606,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100015,
+                    "order": 100017,
                     "title": "Sys_vs_Team_Pct",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1377,6 +1616,202 @@
                     "preserveWhitespace": false,
                     "displayName": "System vs sales team %",
                     "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Next_Budget",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100018,
+                    "title": "Next_Budget",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Budget (next)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Sys_vs_Budget_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100019,
+                    "title": "Sys_vs_Budget_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "System vs budget %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Team_vs_Budget_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100020,
+                    "title": "Team_vs_Budget_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Sales team vs budget %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Unit_Price",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100021,
+                    "title": "Unit_Price",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Distributor price (LKR)",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Next_Sys_Value",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100022,
+                    "title": "Next_Sys_Value",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "System forecast (LKR)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Next_Team_Value",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100023,
+                    "title": "Next_Team_Value",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Sales team forecast (LKR)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Next_Budget_Value",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100024,
+                    "title": "Next_Budget_Value",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Budget (LKR)",
+                    "numberFormat": "#,##0"
                   },
                   {
                     "fieldName": "MoM_Pct",
@@ -1395,7 +1830,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100016,
+                    "order": 100025,
                     "title": "MoM_Pct",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1423,7 +1858,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100017,
+                    "order": 100026,
                     "title": "L3M_Avg",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1451,7 +1886,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100018,
+                    "order": 100027,
                     "title": "WH_Stock",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1479,7 +1914,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100019,
+                    "order": 100028,
                     "title": "DB_Stock",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1507,7 +1942,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100020,
+                    "order": 100029,
                     "title": "Cover_Months",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -1516,6 +1951,90 @@
                     "useMonospaceFont": false,
                     "preserveWhitespace": false,
                     "displayName": "Cover (months)",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "FY_Budget",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100030,
+                    "title": "FY_Budget",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Annual budget",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "FYTD_Actual",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100031,
+                    "title": "FYTD_Actual",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "FY to date actual",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "FY_Progress_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100032,
+                    "title": "FY_Progress_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Annual progress %",
                     "numberFormat": "#,##0.0"
                   },
                   {
@@ -1535,7 +2054,7 @@
                     "type": "string",
                     "displayAs": "string",
                     "visible": true,
-                    "order": 100021,
+                    "order": 100033,
                     "title": "Reliability",
                     "allowSearch": true,
                     "alignContent": "left",
@@ -1562,7 +2081,7 @@
                     "type": "string",
                     "displayAs": "string",
                     "visible": true,
-                    "order": 100022,
+                    "order": 100034,
                     "title": "ABC_Class",
                     "allowSearch": true,
                     "alignContent": "left",
@@ -1584,13 +2103,13 @@
                 "showTitle": true,
                 "title": "Forecast by product: system vs sales team",
                 "showDescription": true,
-                "description": "Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, and the sales team's latest saved forecast. vs actual % = (forecast - actual) / actual. Next month: our forecast with its 80% range, next to the sales team's. Stock = month-end warehouse and distributor stock; Cover = stock / L3M average."
+                "description": "Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, and the sales team's latest saved forecast. vs actual % = (forecast - actual) / actual. Next month: our forecast with its 80% range, next to the sales team's. Stock = month-end warehouse and distributor stock; Cover = stock / L3M average. Budget from factprimarybudget; LKR = units x distributor price (dimdistributorprice); financial year April to March."
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 8,
+            "y": 11,
             "width": 6,
             "height": 14
           }
@@ -1604,7 +2123,7 @@
       "layout": [
         {
           "widget": {
-            "name": "filter_019",
+            "name": "filter_022",
             "queries": [
               {
                 "name": "filter_forecast_AgencyName",
@@ -1673,7 +2192,7 @@
         },
         {
           "widget": {
-            "name": "filter_020",
+            "name": "filter_023",
             "queries": [
               {
                 "name": "filter_forecast_ItemName",
@@ -1742,7 +2261,7 @@
         },
         {
           "widget": {
-            "name": "filter_021",
+            "name": "filter_024",
             "queries": [
               {
                 "name": "filter_forecast_Reliability",
@@ -1789,7 +2308,7 @@
         },
         {
           "widget": {
-            "name": "line_022",
+            "name": "line_025",
             "queries": [
               {
                 "name": "main_query",
@@ -1856,7 +2375,7 @@
         },
         {
           "widget": {
-            "name": "table_023",
+            "name": "table_026",
             "queries": [
               {
                 "name": "main_query",
@@ -2313,7 +2832,7 @@
       "layout": [
         {
           "widget": {
-            "name": "filter_024",
+            "name": "filter_027",
             "queries": [
               {
                 "name": "filter_short_AgencyName",
@@ -2382,7 +2901,7 @@
         },
         {
           "widget": {
-            "name": "filter_025",
+            "name": "filter_028",
             "queries": [
               {
                 "name": "filter_short_Priority_Name",
@@ -2451,7 +2970,7 @@
         },
         {
           "widget": {
-            "name": "counter_026",
+            "name": "counter_029",
             "queries": [
               {
                 "name": "main_query",
@@ -2493,7 +3012,7 @@
         },
         {
           "widget": {
-            "name": "bar_027",
+            "name": "bar_030",
             "queries": [
               {
                 "name": "main_query",
@@ -2550,7 +3069,7 @@
         },
         {
           "widget": {
-            "name": "table_028",
+            "name": "table_031",
             "queries": [
               {
                 "name": "main_query",
@@ -3037,7 +3556,7 @@
       "layout": [
         {
           "widget": {
-            "name": "filter_029",
+            "name": "filter_032",
             "queries": [
               {
                 "name": "filter_acc_Horizon",
@@ -3084,7 +3603,7 @@
         },
         {
           "widget": {
-            "name": "text_030",
+            "name": "text_033",
             "multilineTextboxSpec": {
               "lines": [
                 "WAPE = total absolute error / total actual sales. Lower is better. The model should stay below the 3-month average."
@@ -3100,7 +3619,7 @@
         },
         {
           "widget": {
-            "name": "line_031",
+            "name": "line_034",
             "queries": [
               {
                 "name": "main_query",
@@ -3165,7 +3684,7 @@
         },
         {
           "widget": {
-            "name": "table_032",
+            "name": "table_035",
             "queries": [
               {
                 "name": "main_query",

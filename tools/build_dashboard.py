@@ -27,6 +27,11 @@ DATASETS = {
 FROM {S}.dash_forecast_table
 WHERE Last_Actual > 0 AND Last_Sys_Forecast IS NOT NULL AND Last_Team_Forecast IS NOT NULL"""),
     "avf": ("Actual vs forecast", f"SELECT * FROM {S}.dash_actual_vs_forecast"),
+    "fct_budget": ("Budget achievement", f"""SELECT
+  round(100 * sum(Last_Actual) / sum(Last_Budget), 1)  AS Achievement_Pct,
+  round(100 * sum(FYTD_Actual) / sum(FY_Budget), 1)    AS FY_Progress_Pct
+FROM {S}.dash_forecast_table
+WHERE Last_Budget > 0 AND FY_Budget > 0"""),
     "short": ("Shortages (latest run)", f"SELECT * FROM {S}.dash_shortages"),
     "short_urgent": ("Urgent shortages", f"SELECT * FROM {S}.dash_shortages WHERE Priority = 1"),
     "short_risk": ("Shortages, priority 1-4", f"SELECT * FROM {S}.dash_shortages WHERE Priority <= 4"),
@@ -185,23 +190,37 @@ def build() -> dict:
         place(counter("fct_score", "team_wape", "MAX(`Team_WAPE`)", "Last month error: sales team (WAPE %)",
                       "Same products, sales team's latest saved forecast."), 2, 5, 2, 3),
         place(counter("fct_score", "compared", "MAX(`Products`)", "Products compared"), 4, 5, 2, 3),
+        place(counter("fct", "next_budget", "SUM(`Next_Budget`)", "Next month: budget (units)"), 0, 8, 2, 3),
+        place(counter("fct_budget", "achievement", "MAX(`Achievement_Pct`)", "Last month: actual vs budget %",
+                      "All products with a budget."), 2, 8, 2, 3),
+        place(counter("fct_budget", "fy_progress", "MAX(`FY_Progress_Pct`)", "Financial year so far: actual / annual budget %",
+                      "April to last closed month."), 4, 8, 2, 3),
         place(table("fct", [
             ("AgencyName", "Agency", "str"), ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"),
             ("Last_Month", "Last month", "date"), ("Last_Actual", "Actual", "num"),
             ("Last_Sys_Forecast", "System forecast", "num"), ("Last_Team_Forecast", "Sales team forecast", "num"),
             ("Sys_vs_Actual_Pct", "System vs actual %", "pct"), ("Team_vs_Actual_Pct", "Sales team vs actual %", "pct"),
             ("Closer_To_Actual", "Closer", "str"),
+            ("Last_Budget", "Budget", "num"), ("Achievement_Pct", "Actual vs budget %", "pct"),
             ("Next_Month", "Next month", "date"), ("Next_Sys_Forecast", "System forecast (next)", "num"),
             ("Next_Low_80", "Low (80%)", "num"), ("Next_High_80", "High (80%)", "num"),
             ("Next_Team_Forecast", "Sales team forecast (next)", "num"), ("Sys_vs_Team_Pct", "System vs sales team %", "pct"),
+            ("Next_Budget", "Budget (next)", "num"), ("Sys_vs_Budget_Pct", "System vs budget %", "pct"),
+            ("Team_vs_Budget_Pct", "Sales team vs budget %", "pct"),
+            ("Unit_Price", "Distributor price (LKR)", "pct"), ("Next_Sys_Value", "System forecast (LKR)", "num"),
+            ("Next_Team_Value", "Sales team forecast (LKR)", "num"), ("Next_Budget_Value", "Budget (LKR)", "num"),
             ("MoM_Pct", "Next vs last actual %", "pct"), ("L3M_Avg", "L3M avg", "num"),
             ("WH_Stock", "WH stock", "num"), ("DB_Stock", "DB stock", "num"), ("Cover_Months", "Cover (months)", "pct"),
+            ("FY_Budget", "Annual budget", "num"), ("FYTD_Actual", "FY to date actual", "num"),
+            ("FY_Progress_Pct", "Annual progress %", "pct"),
             ("Reliability", "Reliability", "str"), ("ABC_Class", "ABC", "str")],
             "Forecast by product: system vs sales team",
             "Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, "
             "and the sales team's latest saved forecast. vs actual % = (forecast - actual) / actual. "
             "Next month: our forecast with its 80% range, next to the sales team's. "
-            "Stock = month-end warehouse and distributor stock; Cover = stock / L3M average."), 0, 8, 6, 14),
+            "Stock = month-end warehouse and distributor stock; Cover = stock / L3M average. "
+            "Budget from factprimarybudget; LKR = units x distributor price (dimdistributorprice); "
+            "financial year April to March."), 0, 11, 6, 14),
     ])
     product = page("product", "Product forecast", [
         place(select_filter("AgencyName", "Agency", ["forecast", "avf"]), 0, 0, 2, 2),
