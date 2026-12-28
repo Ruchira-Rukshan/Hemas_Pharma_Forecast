@@ -211,7 +211,8 @@ def write_excel(out: pd.DataFrame, meta: dict, path: Path):
         ss.cell(row=k, column=3, value=f"=SUMIF('Min-Max'!${ac}$2:${ac}${n + 1},A{k},'Min-Max'!${oq}$2:${oq}${n + 1})")
         ss.cell(row=k, column=3).number_format = "#,##0"
     ss.column_dimensions["A"].width = 28
-    wb.save(path)
+    from .io_utils import save_workbook
+    save_workbook(wb, path)
 
 
 if __name__ == "__main__":

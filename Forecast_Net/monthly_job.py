@@ -28,8 +28,14 @@ _KEEP = {"Forecast_Net", "Forecast_Net.databricks_io", "Forecast_Net.monthly_job
 def _fresh_imports():
     """Forget already-imported Forecast_Net modules so config re-reads the environment
     (matters when the notebook is run twice in one Python session)."""
+    pkg = sys.modules.get("Forecast_Net")
     for name in [m for m in sys.modules if m.startswith("Forecast_Net.") and m not in _KEEP]:
         del sys.modules[name]
+        # `from . import config` returns the package attribute if it exists, so drop that too;
+        # otherwise a second run in the same session keeps the first run's settings
+        short = name.split(".", 1)[1]
+        if pkg is not None and "." not in short and hasattr(pkg, short):
+            delattr(pkg, short)
 
 
 def _prev_month(ym: int) -> int:

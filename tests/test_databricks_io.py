@@ -191,5 +191,40 @@ class MonthlyJobRules(unittest.TestCase):
             self.assertEqual(set(scores.run), {"production_202610_x"})
 
 
+class SecondRunInSameSession(unittest.TestCase):
+    def test_reset_rereads_training_cap(self):
+        import os
+        from Forecast_Net import monthly_job
+        old = os.environ.get("FORECAST_MAX_MONTH")
+        try:
+            os.environ["FORECAST_MAX_MONTH"] = "202610"
+            monthly_job._fresh_imports()
+            from Forecast_Net import data_prep  # noqa: F401  (first run imports config)
+            os.environ["FORECAST_MAX_MONTH"] = ""
+            monthly_job._fresh_imports()
+            from Forecast_Net import config as C2, data_prep as D2
+            self.assertEqual(C2.MAX_TRAIN_MONTH, 0)
+            self.assertEqual(D2.C.MAX_TRAIN_MONTH, 0)
+        finally:
+            if old is None:
+                os.environ.pop("FORECAST_MAX_MONTH", None)
+            else:
+                os.environ["FORECAST_MAX_MONTH"] = old
+            monthly_job._fresh_imports()
+
+
+class Workbook(unittest.TestCase):
+    def test_save_workbook_via_local_copy(self):
+        from openpyxl import Workbook as WB, load_workbook
+        from Forecast_Net.io_utils import save_workbook
+        wb = WB()
+        wb.active["A1"] = "ok"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "x.xlsx"
+            save_workbook(wb, p)
+            save_workbook(wb, p)                       # overwriting a file from an earlier run
+            self.assertEqual(load_workbook(p).active["A1"].value, "ok")
+
+
 if __name__ == "__main__":
     unittest.main()

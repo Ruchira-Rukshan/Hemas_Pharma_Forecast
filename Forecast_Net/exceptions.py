@@ -307,7 +307,8 @@ def write_excel(out: pd.DataFrame, months: list[str], meta: dict, path: Path):
     for i in range(4, t + 1):
         for j in range(2, 6):
             ss.cell(row=i, column=j).number_format = "#,##0"
-    wb.save(path)
+    from .io_utils import save_workbook
+    save_workbook(wb, path)
 
 
 if __name__ == "__main__":

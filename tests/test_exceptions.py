@@ -103,3 +103,36 @@ class Actions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpeningStockFromMonthEnd(unittest.TestCase):
+    """Forecast made right after a month closes: the next month has no rows yet, so its opening
+    stock is the closed month's month-end stock (same numbers as the next month's opening)."""
+
+    def test_uses_previous_month_end(self):
+        import pandas as pd
+        from Forecast_Net.live_stock import opening_stock
+        s = pd.DataFrame({"ItemCode": [1, 2], "Time_Index": [202611, 202611],
+                          "Available_Primary_Inventory_Qty": [5, 5], "Inspection_Stock_Qty": [0, 0],
+                          "Distributor_Inventory_Qty": [1, 1],
+                          "WH_Unrestricted_Qty": [10, -3], "WH_QC_Qty": [2, 0], "DB_End_Qty": [7, 4]})
+        o = opening_stock(s, "2026-12", [1, 2, 3])
+        self.assertEqual(o.Start_WH.tolist(), [12, 0, 0])
+        self.assertEqual(o.Start_Distributor.tolist(), [7, 4, 0])
+        self.assertEqual(o.Start_Stock.tolist(), [19, 4, 0])
+
+    def test_month_with_rows_uses_its_opening(self):
+        import pandas as pd
+        from Forecast_Net.live_stock import opening_stock
+        s = pd.DataFrame({"ItemCode": [1], "Time_Index": [202612], "Available_Primary_Inventory_Qty": [5],
+                          "Inspection_Stock_Qty": [1], "Distributor_Inventory_Qty": [2],
+                          "WH_Unrestricted_Qty": [99], "WH_QC_Qty": [99], "DB_End_Qty": [99]})
+        self.assertEqual(opening_stock(s, "2026-12", [1]).Start_Stock.tolist(), [8])
+
+    def test_old_feed_without_month_end_still_explains(self):
+        import pandas as pd
+        from Forecast_Net.live_stock import opening_stock
+        s = pd.DataFrame({"ItemCode": [1], "Time_Index": [202611], "Available_Primary_Inventory_Qty": [5],
+                          "Inspection_Stock_Qty": [1], "Distributor_Inventory_Qty": [2]})
+        with self.assertRaisesRegex(ValueError, "no opening-stock rows for 2026-12"):
+            opening_stock(s, "2026-12", [1])

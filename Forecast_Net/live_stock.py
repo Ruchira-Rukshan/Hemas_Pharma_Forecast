@@ -23,9 +23,20 @@ def opening_stock(sales: pd.DataFrame, first_month: str, items) -> pd.DataFrame:
     """ItemCode-indexed Start_WH, Start_Distributor, Start_Stock for the first forecast month (YYYY-MM)."""
     first = int(first_month.replace("-", ""))
     open_row = sales[sales.Time_Index == first].set_index("ItemCode")
-    if open_row.empty:
-        raise ValueError(f"sales.csv has no opening-stock rows for {first_month}")
     idx = pd.Index(items, name="ItemCode")
+    if open_row.empty:
+        # The first forecast month has no sales rows yet (forecast made right after the month closed).
+        # Its opening stock is the previous month's closing stock, which the v2 feed carries:
+        # WH_Unrestricted_Qty + WH_QC_Qty and DB_End_Qty (checked: equal to next month's opening on every product).
+        prev = first - 1 if first % 100 > 1 else (first // 100 - 1) * 100 + 12
+        end_row = sales[sales.Time_Index == prev].set_index("ItemCode")
+        need = {"WH_Unrestricted_Qty", "WH_QC_Qty", "DB_End_Qty"}
+        if end_row.empty or not need <= set(end_row.columns):
+            raise ValueError(f"sales.csv has no opening-stock rows for {first_month}")
+        wh = (end_row["WH_Unrestricted_Qty"].clip(lower=0) + end_row["WH_QC_Qty"]).reindex(idx).fillna(0)
+        dist = end_row["DB_End_Qty"].clip(lower=0).reindex(idx).fillna(0)
+        print(f"[stock] opening stock for {first_month} taken from the {prev} month-end stock")
+        return pd.DataFrame({"Start_WH": wh, "Start_Distributor": dist, "Start_Stock": wh + dist})
     wh = (open_row["Available_Primary_Inventory_Qty"].clip(lower=0)
           + open_row.get("Inspection_Stock_Qty", 0)).reindex(idx).fillna(0)
     dist = open_row["Distributor_Inventory_Qty"].clip(lower=0).reindex(idx).fillna(0)
