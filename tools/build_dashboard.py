@@ -2,9 +2,12 @@
 
     python tools/build_dashboard.py
 
-Pages: Overview, Product forecast, Shortages, Accuracy. Every dataset reads a view from
+Pages: Overview, Forecast (one row per product, system vs sales team), Product forecast, Shortages, Accuracy. Every dataset reads a view from
 sql/dashboard_views.sql, so the dashboard always shows the latest monthly run.
 Edit this script (not the JSON) and re-run it to change the dashboard.
+
+Widget fields use plain aggregates only (SUM / COUNT / MAX of a column): the dashboard editor
+cannot read CASE or COUNT_IF inside a widget, so any row filter lives in the dataset query.
 """
 import json
 from pathlib import Path
@@ -15,8 +18,18 @@ S = "pharma_test.frctest"
 
 DATASETS = {
     "forecast": ("Forecast (latest run)", f"SELECT * FROM {S}.dash_forecast"),
+    "forecast_m1": ("Next month forecast", f"SELECT * FROM {S}.dash_forecast WHERE Horizon = 'M+1'"),
+    "fct": ("Forecast table (system vs sales team)", f"SELECT * FROM {S}.dash_forecast_table"),
+    "fct_score": ("Last month error: system vs sales team", f"""SELECT
+  round(100 * sum(abs(Last_Sys_Forecast - Last_Actual)) / sum(Last_Actual), 1)  AS Sys_WAPE,
+  round(100 * sum(abs(Last_Team_Forecast - Last_Actual)) / sum(Last_Actual), 1) AS Team_WAPE,
+  count(*)                                                                     AS Products
+FROM {S}.dash_forecast_table
+WHERE Last_Actual > 0 AND Last_Sys_Forecast IS NOT NULL AND Last_Team_Forecast IS NOT NULL"""),
     "avf": ("Actual vs forecast", f"SELECT * FROM {S}.dash_actual_vs_forecast"),
     "short": ("Shortages (latest run)", f"SELECT * FROM {S}.dash_shortages"),
+    "short_urgent": ("Urgent shortages", f"SELECT * FROM {S}.dash_shortages WHERE Priority = 1"),
+    "short_risk": ("Shortages, priority 1-4", f"SELECT * FROM {S}.dash_shortages WHERE Priority <= 4"),
     "acc": ("Accuracy", f"SELECT * FROM {S}.dash_accuracy"),
     "acc_latest": ("Latest M+1 accuracy", f"""SELECT WAPE, Bias, Forecast_Month, SKUs
 FROM {S}.dash_accuracy
@@ -80,6 +93,7 @@ def bar(ds, x, y_name, y_expr, title, description=None, sort_desc=True):
 
 
 _TYPES = {"int": ("integer", "number", "right"), "num": ("float", "number", "right"),
+          "pct": ("float", "number", "right"),
           "str": ("string", "string", "left"), "date": ("date", "datetime", "left")}
 
 
@@ -96,6 +110,8 @@ def table(ds, cols, title, description=None):
              "useMonospaceFont": False, "preserveWhitespace": False, "displayName": disp}
         if kind == "num":
             c["numberFormat"] = "#,##0"
+        if kind == "pct":
+            c["numberFormat"] = "#,##0.0"
         if kind == "date":
             c["dateTimeFormat"] = "YYYY-MM"
         columns.append(c)
@@ -142,10 +158,9 @@ def build() -> dict:
                    "likely to run short, and how accurate earlier forecasts were. Updated after each monthly run."),
               0, 0, 6, 2),
         place(counter("forecast", "products", "COUNT(DISTINCT `ItemCode`)", "Products forecast"), 0, 2, 2, 3),
-        place(counter("forecast", "next_month_units",
-                      "SUM(CASE WHEN `Horizon` = 'M+1' THEN `Forecast_Qty` ELSE 0 END)",
+        place(counter("forecast_m1", "next_month_units", "SUM(`Forecast_Qty`)",
                       "Next month forecast (units)"), 2, 2, 2, 3),
-        place(counter("short", "urgent", "COUNT_IF(`Priority` = 1)", "Urgent shortages",
+        place(counter("short_urgent", "urgent", "COUNT(DISTINCT `ItemCode`)", "Urgent shortages",
                       "Products short soon with nothing on order"), 4, 2, 2, 3),
         place(line("avf", "Month", "Units", "SUM(`Qty`)", "Series", "Total net sales: actual and forecast",
                    "All forecast products. Forecast months start after the last closed month."), 0, 5, 4, 7),
@@ -153,9 +168,40 @@ def build() -> dict:
                       "Weighted error of the M+1 forecast on the latest closed month. Lower is better."), 4, 5, 2, 3),
         place(counter("acc_latest", "bias", "MAX(`Bias`)", "Bias %",
                       "Negative = forecast below actual sales."), 4, 8, 2, 4),
-        place(bar("forecast", "AgencyName", "Units",
-                  "SUM(CASE WHEN `Horizon` = 'M+1' THEN `Forecast_Qty` ELSE 0 END)",
+        place(bar("forecast_m1", "AgencyName", "Units", "SUM(`Forecast_Qty`)",
                   "Next month forecast by agency"), 0, 12, 6, 7),
+    ])
+    fc_table = page("forecast_table", "Forecast", [
+        place(select_filter("AgencyName", "Agency", ["fct"]), 0, 0, 2, 2),
+        place(select_filter("ItemName", "Product", ["fct"]), 2, 0, 2, 2),
+        place(select_filter("Reliability", "Reliability", ["fct"]), 4, 0, 2, 2),
+        place(counter("fct", "next_sys", "SUM(`Next_Sys_Forecast`)", "Next month: system forecast (units)"),
+              0, 2, 2, 3),
+        place(counter("fct", "next_team", "SUM(`Next_Team_Forecast`)", "Next month: sales team forecast (units)"),
+              2, 2, 2, 3),
+        place(counter("fct", "last_actual", "SUM(`Last_Actual`)", "Last month: actual sales (units)"), 4, 2, 2, 3),
+        place(counter("fct_score", "sys_wape", "MAX(`Sys_WAPE`)", "Last month error: system (WAPE %)",
+                      "All products with both forecasts. Lower is better."), 0, 5, 2, 3),
+        place(counter("fct_score", "team_wape", "MAX(`Team_WAPE`)", "Last month error: sales team (WAPE %)",
+                      "Same products, sales team's latest saved forecast."), 2, 5, 2, 3),
+        place(counter("fct_score", "compared", "MAX(`Products`)", "Products compared"), 4, 5, 2, 3),
+        place(table("fct", [
+            ("AgencyName", "Agency", "str"), ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"),
+            ("Last_Month", "Last month", "date"), ("Last_Actual", "Actual", "num"),
+            ("Last_Sys_Forecast", "System forecast", "num"), ("Last_Team_Forecast", "Sales team forecast", "num"),
+            ("Sys_vs_Actual_Pct", "System vs actual %", "pct"), ("Team_vs_Actual_Pct", "Sales team vs actual %", "pct"),
+            ("Closer_To_Actual", "Closer", "str"),
+            ("Next_Month", "Next month", "date"), ("Next_Sys_Forecast", "System forecast (next)", "num"),
+            ("Next_Low_80", "Low (80%)", "num"), ("Next_High_80", "High (80%)", "num"),
+            ("Next_Team_Forecast", "Sales team forecast (next)", "num"), ("Sys_vs_Team_Pct", "System vs sales team %", "pct"),
+            ("MoM_Pct", "Next vs last actual %", "pct"), ("L3M_Avg", "L3M avg", "num"),
+            ("WH_Stock", "WH stock", "num"), ("DB_Stock", "DB stock", "num"), ("Cover_Months", "Cover (months)", "pct"),
+            ("Reliability", "Reliability", "str"), ("ABC_Class", "ABC", "str")],
+            "Forecast by product: system vs sales team",
+            "Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, "
+            "and the sales team's latest saved forecast. vs actual % = (forecast - actual) / actual. "
+            "Next month: our forecast with its 80% range, next to the sales team's. "
+            "Stock = month-end warehouse and distributor stock; Cover = stock / L3M average."), 0, 8, 6, 14),
     ])
     product = page("product", "Product forecast", [
         place(select_filter("AgencyName", "Agency", ["forecast", "avf"]), 0, 0, 2, 2),
@@ -175,13 +221,14 @@ def build() -> dict:
             "Demand: what would sell with no stock-outs."), 0, 9, 6, 10),
     ])
     shortages = page("shortages", "Shortages", [
-        place(select_filter("AgencyName", "Agency", ["short"]), 0, 0, 2, 2),
-        place(select_filter("Priority", "Priority", ["short"]), 2, 0, 2, 2),
-        place(counter("short", "short_products", "COUNT(DISTINCT `ItemCode`)", "Products at risk"), 4, 0, 2, 2),
+        place(select_filter("AgencyName", "Agency", ["short", "short_risk"]), 0, 0, 2, 2),
+        place(select_filter("Priority_Name", "Priority", ["short", "short_risk"]), 2, 0, 2, 2),
+        place(counter("short_risk", "short_products", "COUNT(DISTINCT `ItemCode`)", "Products at risk",
+                      "Priority 1 to 4 (5 = review dormant, 6 = OK)."), 4, 0, 2, 2),
         place(bar("short", "AgencyName", "Lost units (6 months)", "SUM(`Lost_6m`)",
                   "Sales at risk by agency (next 6 months)"), 0, 2, 6, 6),
         place(table("short", [
-            ("Priority", "Priority", "int"), ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"),
+            ("Priority_Name", "Priority", "str"), ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"),
             ("AgencyName", "Agency", "str"), ("Action", "Action", "str"),
             ("First_Shortage_Month", "Short from", "str"), ("Start_Stock", "Stock now", "num"),
             ("Incoming_Confirmed", "Incoming", "num"), ("Next_Delivery", "Next delivery", "str"),
@@ -203,7 +250,7 @@ def build() -> dict:
     ])
     return {"datasets": [{"name": k, "displayName": d, "queryLines": [l + "\n" for l in q.split("\n")]}
                          for k, (d, q) in DATASETS.items()],
-            "pages": [overview, product, shortages, accuracy]}
+            "pages": [overview, fc_table, product, shortages, accuracy]}
 
 
 if __name__ == "__main__":

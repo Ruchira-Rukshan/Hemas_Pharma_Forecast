@@ -8,6 +8,32 @@
       ]
     },
     {
+      "name": "forecast_m1",
+      "displayName": "Next month forecast",
+      "queryLines": [
+        "SELECT * FROM pharma_test.frctest.dash_forecast WHERE Horizon = 'M+1'\n"
+      ]
+    },
+    {
+      "name": "fct",
+      "displayName": "Forecast table (system vs sales team)",
+      "queryLines": [
+        "SELECT * FROM pharma_test.frctest.dash_forecast_table\n"
+      ]
+    },
+    {
+      "name": "fct_score",
+      "displayName": "Last month error: system vs sales team",
+      "queryLines": [
+        "SELECT\n",
+        "  round(100 * sum(abs(Last_Sys_Forecast - Last_Actual)) / sum(Last_Actual), 1)  AS Sys_WAPE,\n",
+        "  round(100 * sum(abs(Last_Team_Forecast - Last_Actual)) / sum(Last_Actual), 1) AS Team_WAPE,\n",
+        "  count(*)                                                                     AS Products\n",
+        "FROM pharma_test.frctest.dash_forecast_table\n",
+        "WHERE Last_Actual > 0 AND Last_Sys_Forecast IS NOT NULL AND Last_Team_Forecast IS NOT NULL\n"
+      ]
+    },
+    {
       "name": "avf",
       "displayName": "Actual vs forecast",
       "queryLines": [
@@ -19,6 +45,20 @@
       "displayName": "Shortages (latest run)",
       "queryLines": [
         "SELECT * FROM pharma_test.frctest.dash_shortages\n"
+      ]
+    },
+    {
+      "name": "short_urgent",
+      "displayName": "Urgent shortages",
+      "queryLines": [
+        "SELECT * FROM pharma_test.frctest.dash_shortages WHERE Priority = 1\n"
+      ]
+    },
+    {
+      "name": "short_risk",
+      "displayName": "Shortages, priority 1-4",
+      "queryLines": [
+        "SELECT * FROM pharma_test.frctest.dash_shortages WHERE Priority <= 4\n"
       ]
     },
     {
@@ -108,11 +148,11 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "forecast",
+                  "datasetName": "forecast_m1",
                   "fields": [
                     {
                       "name": "next_month_units",
-                      "expression": "SUM(CASE WHEN `Horizon` = 'M+1' THEN `Forecast_Qty` ELSE 0 END)"
+                      "expression": "SUM(`Forecast_Qty`)"
                     }
                   ],
                   "disaggregated": false
@@ -148,11 +188,11 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "short",
+                  "datasetName": "short_urgent",
                   "fields": [
                     {
                       "name": "urgent",
-                      "expression": "COUNT_IF(`Priority` = 1)"
+                      "expression": "COUNT(DISTINCT `ItemCode`)"
                     }
                   ],
                   "disaggregated": false
@@ -341,7 +381,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "forecast",
+                  "datasetName": "forecast_m1",
                   "fields": [
                     {
                       "name": "AgencyName",
@@ -349,7 +389,7 @@
                     },
                     {
                       "name": "Units",
-                      "expression": "SUM(CASE WHEN `Horizon` = 'M+1' THEN `Forecast_Qty` ELSE 0 END)"
+                      "expression": "SUM(`Forecast_Qty`)"
                     }
                   ],
                   "disaggregated": false
@@ -395,12 +435,1176 @@
       "pageType": "PAGE_TYPE_CANVAS"
     },
     {
+      "name": "forecast_table",
+      "displayName": "Forecast",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_009",
+            "queries": [
+              {
+                "name": "filter_fct_AgencyName",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "AgencyName",
+                      "expression": "`AgencyName`"
+                    },
+                    {
+                      "name": "AgencyName_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "AgencyName",
+                    "displayName": "Agency",
+                    "queryName": "filter_fct_AgencyName"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Agency"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_010",
+            "queries": [
+              {
+                "name": "filter_fct_ItemName",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "ItemName",
+                      "expression": "`ItemName`"
+                    },
+                    {
+                      "name": "ItemName_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "ItemName",
+                    "displayName": "Product",
+                    "queryName": "filter_fct_ItemName"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Product"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_011",
+            "queries": [
+              {
+                "name": "filter_fct_Reliability",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "Reliability",
+                      "expression": "`Reliability`"
+                    },
+                    {
+                      "name": "Reliability_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Reliability",
+                    "displayName": "Reliability",
+                    "queryName": "filter_fct_Reliability"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Reliability"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_012",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "next_sys",
+                      "expression": "SUM(`Next_Sys_Forecast`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "next_sys",
+                  "displayName": "Next month: system forecast (units)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Next month: system forecast (units)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_013",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "next_team",
+                      "expression": "SUM(`Next_Team_Forecast`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "next_team",
+                  "displayName": "Next month: sales team forecast (units)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Next month: sales team forecast (units)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_014",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "last_actual",
+                      "expression": "SUM(`Last_Actual`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "last_actual",
+                  "displayName": "Last month: actual sales (units)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last month: actual sales (units)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_015",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_score",
+                  "fields": [
+                    {
+                      "name": "sys_wape",
+                      "expression": "MAX(`Sys_WAPE`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sys_wape",
+                  "displayName": "Last month error: system (WAPE %)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last month error: system (WAPE %)",
+                "showDescription": true,
+                "description": "All products with both forecasts. Lower is better."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_016",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_score",
+                  "fields": [
+                    {
+                      "name": "team_wape",
+                      "expression": "MAX(`Team_WAPE`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "team_wape",
+                  "displayName": "Last month error: sales team (WAPE %)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last month error: sales team (WAPE %)",
+                "showDescription": true,
+                "description": "Same products, sales team's latest saved forecast."
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_017",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_score",
+                  "fields": [
+                    {
+                      "name": "compared",
+                      "expression": "MAX(`Products`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "compared",
+                  "displayName": "Products compared"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Products compared"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "table_018",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct",
+                  "fields": [
+                    {
+                      "name": "AgencyName",
+                      "expression": "`AgencyName`"
+                    },
+                    {
+                      "name": "ItemCode",
+                      "expression": "`ItemCode`"
+                    },
+                    {
+                      "name": "ItemName",
+                      "expression": "`ItemName`"
+                    },
+                    {
+                      "name": "Last_Month",
+                      "expression": "`Last_Month`"
+                    },
+                    {
+                      "name": "Last_Actual",
+                      "expression": "`Last_Actual`"
+                    },
+                    {
+                      "name": "Last_Sys_Forecast",
+                      "expression": "`Last_Sys_Forecast`"
+                    },
+                    {
+                      "name": "Last_Team_Forecast",
+                      "expression": "`Last_Team_Forecast`"
+                    },
+                    {
+                      "name": "Sys_vs_Actual_Pct",
+                      "expression": "`Sys_vs_Actual_Pct`"
+                    },
+                    {
+                      "name": "Team_vs_Actual_Pct",
+                      "expression": "`Team_vs_Actual_Pct`"
+                    },
+                    {
+                      "name": "Closer_To_Actual",
+                      "expression": "`Closer_To_Actual`"
+                    },
+                    {
+                      "name": "Next_Month",
+                      "expression": "`Next_Month`"
+                    },
+                    {
+                      "name": "Next_Sys_Forecast",
+                      "expression": "`Next_Sys_Forecast`"
+                    },
+                    {
+                      "name": "Next_Low_80",
+                      "expression": "`Next_Low_80`"
+                    },
+                    {
+                      "name": "Next_High_80",
+                      "expression": "`Next_High_80`"
+                    },
+                    {
+                      "name": "Next_Team_Forecast",
+                      "expression": "`Next_Team_Forecast`"
+                    },
+                    {
+                      "name": "Sys_vs_Team_Pct",
+                      "expression": "`Sys_vs_Team_Pct`"
+                    },
+                    {
+                      "name": "MoM_Pct",
+                      "expression": "`MoM_Pct`"
+                    },
+                    {
+                      "name": "L3M_Avg",
+                      "expression": "`L3M_Avg`"
+                    },
+                    {
+                      "name": "WH_Stock",
+                      "expression": "`WH_Stock`"
+                    },
+                    {
+                      "name": "DB_Stock",
+                      "expression": "`DB_Stock`"
+                    },
+                    {
+                      "name": "Cover_Months",
+                      "expression": "`Cover_Months`"
+                    },
+                    {
+                      "name": "Reliability",
+                      "expression": "`Reliability`"
+                    },
+                    {
+                      "name": "ABC_Class",
+                      "expression": "`ABC_Class`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "AgencyName",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100000,
+                    "title": "AgencyName",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Agency"
+                  },
+                  {
+                    "fieldName": "ItemCode",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100001,
+                    "title": "ItemCode",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Item"
+                  },
+                  {
+                    "fieldName": "ItemName",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100002,
+                    "title": "ItemName",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "Last_Month",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "date",
+                    "displayAs": "datetime",
+                    "visible": true,
+                    "order": 100003,
+                    "title": "Last_Month",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Last month",
+                    "dateTimeFormat": "YYYY-MM"
+                  },
+                  {
+                    "fieldName": "Last_Actual",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100004,
+                    "title": "Last_Actual",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Actual",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Last_Sys_Forecast",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100005,
+                    "title": "Last_Sys_Forecast",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "System forecast",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Last_Team_Forecast",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100006,
+                    "title": "Last_Team_Forecast",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Sales team forecast",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Sys_vs_Actual_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100007,
+                    "title": "Sys_vs_Actual_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "System vs actual %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Team_vs_Actual_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100008,
+                    "title": "Team_vs_Actual_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Sales team vs actual %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Closer_To_Actual",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100009,
+                    "title": "Closer_To_Actual",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Closer"
+                  },
+                  {
+                    "fieldName": "Next_Month",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "date",
+                    "displayAs": "datetime",
+                    "visible": true,
+                    "order": 100010,
+                    "title": "Next_Month",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Next month",
+                    "dateTimeFormat": "YYYY-MM"
+                  },
+                  {
+                    "fieldName": "Next_Sys_Forecast",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100011,
+                    "title": "Next_Sys_Forecast",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "System forecast (next)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Next_Low_80",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100012,
+                    "title": "Next_Low_80",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Low (80%)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Next_High_80",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100013,
+                    "title": "Next_High_80",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "High (80%)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Next_Team_Forecast",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100014,
+                    "title": "Next_Team_Forecast",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Sales team forecast (next)",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Sys_vs_Team_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100015,
+                    "title": "Sys_vs_Team_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "System vs sales team %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "MoM_Pct",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100016,
+                    "title": "MoM_Pct",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Next vs last actual %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "L3M_Avg",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100017,
+                    "title": "L3M_Avg",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "L3M avg",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "WH_Stock",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100018,
+                    "title": "WH_Stock",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "WH stock",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "DB_Stock",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100019,
+                    "title": "DB_Stock",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "DB stock",
+                    "numberFormat": "#,##0"
+                  },
+                  {
+                    "fieldName": "Cover_Months",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100020,
+                    "title": "Cover_Months",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Cover (months)",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Reliability",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100021,
+                    "title": "Reliability",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Reliability"
+                  },
+                  {
+                    "fieldName": "ABC_Class",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100022,
+                    "title": "ABC_Class",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "ABC"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast by product: system vs sales team",
+                "showDescription": true,
+                "description": "Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, and the sales team's latest saved forecast. vs actual % = (forecast - actual) / actual. Next month: our forecast with its 80% range, next to the sales team's. Stock = month-end warehouse and distributor stock; Cover = stock / L3M average."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 14
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
       "name": "product",
       "displayName": "Product forecast",
       "layout": [
         {
           "widget": {
-            "name": "filter_009",
+            "name": "filter_019",
             "queries": [
               {
                 "name": "filter_forecast_AgencyName",
@@ -469,7 +1673,7 @@
         },
         {
           "widget": {
-            "name": "filter_010",
+            "name": "filter_020",
             "queries": [
               {
                 "name": "filter_forecast_ItemName",
@@ -538,7 +1742,7 @@
         },
         {
           "widget": {
-            "name": "filter_011",
+            "name": "filter_021",
             "queries": [
               {
                 "name": "filter_forecast_Reliability",
@@ -585,7 +1789,7 @@
         },
         {
           "widget": {
-            "name": "line_012",
+            "name": "line_022",
             "queries": [
               {
                 "name": "main_query",
@@ -652,7 +1856,7 @@
         },
         {
           "widget": {
-            "name": "table_013",
+            "name": "table_023",
             "queries": [
               {
                 "name": "main_query",
@@ -1109,12 +2313,29 @@
       "layout": [
         {
           "widget": {
-            "name": "filter_014",
+            "name": "filter_024",
             "queries": [
               {
                 "name": "filter_short_AgencyName",
                 "query": {
                   "datasetName": "short",
+                  "fields": [
+                    {
+                      "name": "AgencyName",
+                      "expression": "`AgencyName`"
+                    },
+                    {
+                      "name": "AgencyName_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_short_risk_AgencyName",
+                "query": {
+                  "datasetName": "short_risk",
                   "fields": [
                     {
                       "name": "AgencyName",
@@ -1138,6 +2359,11 @@
                     "fieldName": "AgencyName",
                     "displayName": "Agency",
                     "queryName": "filter_short_AgencyName"
+                  },
+                  {
+                    "fieldName": "AgencyName",
+                    "displayName": "Agency",
+                    "queryName": "filter_short_risk_AgencyName"
                   }
                 ]
               },
@@ -1156,19 +2382,36 @@
         },
         {
           "widget": {
-            "name": "filter_015",
+            "name": "filter_025",
             "queries": [
               {
-                "name": "filter_short_Priority",
+                "name": "filter_short_Priority_Name",
                 "query": {
                   "datasetName": "short",
                   "fields": [
                     {
-                      "name": "Priority",
-                      "expression": "`Priority`"
+                      "name": "Priority_Name",
+                      "expression": "`Priority_Name`"
                     },
                     {
-                      "name": "Priority_associativity",
+                      "name": "Priority_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_short_risk_Priority_Name",
+                "query": {
+                  "datasetName": "short_risk",
+                  "fields": [
+                    {
+                      "name": "Priority_Name",
+                      "expression": "`Priority_Name`"
+                    },
+                    {
+                      "name": "Priority_Name_associativity",
                       "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
@@ -1182,9 +2425,14 @@
               "encodings": {
                 "fields": [
                   {
-                    "fieldName": "Priority",
+                    "fieldName": "Priority_Name",
                     "displayName": "Priority",
-                    "queryName": "filter_short_Priority"
+                    "queryName": "filter_short_Priority_Name"
+                  },
+                  {
+                    "fieldName": "Priority_Name",
+                    "displayName": "Priority",
+                    "queryName": "filter_short_risk_Priority_Name"
                   }
                 ]
               },
@@ -1203,12 +2451,12 @@
         },
         {
           "widget": {
-            "name": "counter_016",
+            "name": "counter_026",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "short",
+                  "datasetName": "short_risk",
                   "fields": [
                     {
                       "name": "short_products",
@@ -1230,7 +2478,9 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Products at risk"
+                "title": "Products at risk",
+                "showDescription": true,
+                "description": "Priority 1 to 4 (5 = review dormant, 6 = OK)."
               }
             }
           },
@@ -1243,7 +2493,7 @@
         },
         {
           "widget": {
-            "name": "bar_017",
+            "name": "bar_027",
             "queries": [
               {
                 "name": "main_query",
@@ -1300,7 +2550,7 @@
         },
         {
           "widget": {
-            "name": "table_018",
+            "name": "table_028",
             "queries": [
               {
                 "name": "main_query",
@@ -1308,8 +2558,8 @@
                   "datasetName": "short",
                   "fields": [
                     {
-                      "name": "Priority",
-                      "expression": "`Priority`"
+                      "name": "Priority_Name",
+                      "expression": "`Priority_Name`"
                     },
                     {
                       "name": "ItemCode",
@@ -1374,7 +2624,7 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "Priority",
+                    "fieldName": "Priority_Name",
                     "booleanValues": [
                       "false",
                       "true"
@@ -1387,13 +2637,13 @@
                     "linkTextTemplate": "{{ @ }}",
                     "linkTitleTemplate": "{{ @ }}",
                     "linkOpenInNewTab": true,
-                    "type": "integer",
-                    "displayAs": "number",
+                    "type": "string",
+                    "displayAs": "string",
                     "visible": true,
                     "order": 100000,
-                    "title": "Priority",
-                    "allowSearch": false,
-                    "alignContent": "right",
+                    "title": "Priority_Name",
+                    "allowSearch": true,
+                    "alignContent": "left",
                     "allowHTML": false,
                     "highlightLinks": false,
                     "useMonospaceFont": false,
@@ -1787,7 +3037,7 @@
       "layout": [
         {
           "widget": {
-            "name": "filter_019",
+            "name": "filter_029",
             "queries": [
               {
                 "name": "filter_acc_Horizon",
@@ -1834,7 +3084,7 @@
         },
         {
           "widget": {
-            "name": "text_020",
+            "name": "text_030",
             "multilineTextboxSpec": {
               "lines": [
                 "WAPE = total absolute error / total actual sales. Lower is better. The model should stay below the 3-month average."
@@ -1850,7 +3100,7 @@
         },
         {
           "widget": {
-            "name": "line_021",
+            "name": "line_031",
             "queries": [
               {
                 "name": "main_query",
@@ -1915,7 +3165,7 @@
         },
         {
           "widget": {
-            "name": "table_022",
+            "name": "table_032",
             "queries": [
               {
                 "name": "main_query",

@@ -20,6 +20,10 @@ sys.path.insert(0, str(ROOT))
 from Forecast_Net.databricks_io import for_spark  # noqa: E402
 
 
+def _gold(q: str) -> str:
+    return q.replace("pharma_gold.default.", "pharma_gold.main.").replace('pharma_gold."default".', "pharma_gold.main.")
+
+
 def tr(sql: str) -> str:
     return sqlglot.transpile(sql, read="databricks", write="duckdb")[0]
 
@@ -29,6 +33,8 @@ def main(out):
     con = duckdb.connect()
     con.execute("ATTACH ':memory:' AS pharma_test")
     con.execute("CREATE SCHEMA pharma_test.frctest")
+    con.execute("ATTACH ':memory:' AS pharma_gold")
+    con.execute("CREATE SCHEMA pharma_gold.fact")
     run = sorted(glob.glob(str(out / "production" / "production_*_2*")))[-1]
     man = json.loads((Path(run) / "manifest.json").read_text())
     stamp = dict(Run_Id=Path(run).name, Origin_YM=man["origin"], Created_At_UTC=man.get("completed_at_utc"),
@@ -41,15 +47,26 @@ def main(out):
         "forecast_item_master": pd.read_excel(ROOT / "data" / "Master Data" / "Agency map.xlsx")
                                   .rename(columns={"Code": "ItemCode", "Name": "ItemName"}).assign(Category=None),
     }
-    for name, df in tables.items():
+    runs = []                                   # every run: forecast_net_forecast keeps them all
+    for r in sorted(glob.glob(str(out / "production" / "production_*_2*"))):
+        mr = json.loads((Path(r) / "manifest.json").read_text())
+        runs.append(pd.read_csv(Path(r) / mr["forecast_file"]).assign(
+            Run_Id=Path(r).name, Origin_YM=mr["origin"], Created_At_UTC=mr.get("completed_at_utc"), MLflow_Run_Id=None))
+    tables["forecast_net_forecast"] = pd.concat(runs, ignore_index=True)
+    gold = {
+        "fact.factuploadforecast": pd.read_excel(ROOT / "data" / "dw_exports" / "factuploadforecast.xlsx"),
+        "main.dimitem": pd.read_excel(ROOT / "data" / "dw_exports" / "dimitem.xlsx", usecols=["Id", "Code"]),
+    }
+    for name, df in list(tables.items()) + [(f"@{k}", v) for k, v in gold.items()]:
         df = for_spark(df)
         con.register("tmp_df", df)
-        con.execute(f"CREATE TABLE pharma_test.frctest.{name} AS SELECT * FROM tmp_df")
+        target = f"pharma_gold.{name[1:]}" if name.startswith("@") else f"pharma_test.frctest.{name}"
+        con.execute(f"CREATE TABLE {target} AS SELECT * FROM tmp_df")
         con.unregister("tmp_df")
 
     stmts = [s for s in sqlglot.parse((ROOT / "sql" / "dashboard_views.sql").read_text(), read="databricks") if s]
     for s in stmts:
-        q = s.sql(dialect="duckdb")
+        q = _gold(s.sql(dialect="duckdb"))
         r = con.execute(q)
         if isinstance(s, sqlglot.exp.Select) or isinstance(s, sqlglot.exp.Union):
             print(r.df().to_string(index=False))

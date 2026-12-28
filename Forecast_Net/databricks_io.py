@@ -240,6 +240,25 @@ def write_outputs(spark, run_dir: Path, schema: str = OUTPUT_SCHEMA_DEFAULT,
     return done
 
 
+def write_earlier_forecasts(spark, run_dirs, schema: str = OUTPUT_SCHEMA_DEFAULT) -> dict:
+    """Earlier production runs -> forecast_net_forecast only (the _latest tables are not touched).
+    The dashboard compares last month's actual sales with the forecast made for it, so that run's
+    forecast must be in the table even if it was made before the job wrote to Delta. Re-writing a
+    run replaces its rows, so this is safe to repeat."""
+    done = {}
+    for run_dir in run_dirs:
+        run_dir = Path(run_dir)
+        man = json.loads((run_dir / "manifest.json").read_text())
+        stamp = {"Run_Id": run_dir.name, "Origin_YM": int(man["origin"]),
+                 "Created_At_UTC": man.get("completed_at_utc"), "MLflow_Run_Id": None}
+        mlf = run_dir / "mlflow_run.json"
+        if mlf.exists():
+            stamp["MLflow_Run_Id"] = json.loads(mlf.read_text()).get("run_id")
+        fc = pd.read_csv(run_dir / man["forecast_file"]).assign(**stamp)
+        done[run_dir.name] = _write(spark, fc, f"{schema}.forecast_net_forecast", run_dir.name)
+    return done
+
+
 def write_scores(spark, scores: pd.DataFrame, schema: str = OUTPUT_SCHEMA_DEFAULT) -> int:
     """Accuracy of an earlier production run (rows of live_scores.csv for that run) -> forecast_net_scores.
     Run_Id = the production run that was scored, so re-scoring replaces its rows."""

@@ -146,6 +146,27 @@ class Outputs(unittest.TestCase):
                                 for q in spark.sql_log))
             self.assertTrue(any("forecast_net_forecast_latest" in q for q in spark.sql_log))
 
+    def test_earlier_runs_written_without_touching_latest(self):
+        from Forecast_Net import monthly_job
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ["production_202609_20261001T1_a", "production_202610_20261101T1_a",
+                         "production_202610_20261228T2_b", "production_202611_20261228T3_c",
+                         "production_202603_20260401T1_a"]:          # 8 months back: too old
+                d = root / "production" / name
+                d.mkdir(parents=True)
+                pd.DataFrame({"ItemCode": [1], "Forecast_Qty": [5.0]}).to_csv(d / "f.csv", index=False)
+                (d / "manifest.json").write_text(json.dumps({"origin": int(name.split("_")[1]),
+                                                             "forecast_file": "f.csv"}))
+            runs = monthly_job.earlier_runs(root, 202611)
+            self.assertEqual([r.name for r in runs], ["production_202609_20261001T1_a",
+                                                      "production_202610_20261228T2_b"])   # newest per origin
+            spark = FakeSpark({})
+            done = dio.write_earlier_forecasts(spark, runs, "s")
+            self.assertEqual(done, {"production_202609_20261001T1_a": 1, "production_202610_20261228T2_b": 1})
+            self.assertFalse(any("_latest" in q for q in spark.sql_log))
+            self.assertEqual(set(pd.concat(spark.saved["s.forecast_net_forecast"]).Origin_YM), {202609, 202610})
+
     def test_write_scores_keyed_by_scored_run(self):
         spark = FakeSpark({})
         sc = pd.DataFrame({"run": ["production_202609_a", "production_202609_a"], "Horizon": ["M+1", "M+2"], "WAPE": [1, 2]})

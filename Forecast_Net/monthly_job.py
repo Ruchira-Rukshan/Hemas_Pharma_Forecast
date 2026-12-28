@@ -87,6 +87,17 @@ def score_history(run_forecast, output_root: Path, origin: int, months_back: int
     return scores, done, skipped
 
 
+def earlier_runs(output_root: Path, origin: int, months_back: int = 6) -> list:
+    """Latest committed production run folder for each origin 1..months_back months before `origin`."""
+    best = {}
+    for m in (Path(output_root) / "production").glob("production_*_*/manifest.json"):
+        o = int(m.parent.name.split("_")[1])
+        if o != origin and 0 < _months_between(o, origin) <= months_back:
+            if o not in best or m.parent.name > best[o].name:
+                best[o] = m.parent
+    return [best[o] for o in sorted(best)]
+
+
 def run(spark, repo_root, output_root, output_schema: str = dio.OUTPUT_SCHEMA_DEFAULT,
         contract_po_table: str = "", lead_time_table: str = "", max_train_month: str = "202610",
         mode: str = "monthly", data_dir=None, mlflow_experiment: str = "/Shared/hemas_forecast_net") -> dict:
@@ -139,5 +150,8 @@ def run(spark, repo_root, output_root, output_schema: str = dio.OUTPUT_SCHEMA_DE
     report["delta"] = dio.write_outputs(spark, run_dir, output_schema, shortages_csv, mlflow_run_id)
     if scores is not None:
         report["delta"]["scores"] = dio.write_scores(spark, scores, output_schema)
+    earlier = earlier_runs(C.OUTPUT_ROOT, int(latest["origin"]))
+    if earlier:
+        report["delta"]["earlier_forecasts"] = dio.write_earlier_forecasts(spark, earlier, output_schema)
     print("[job] done:", json.dumps(report, default=str, indent=2))
     return report
