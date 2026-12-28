@@ -8,6 +8,7 @@ them to Delta (databricks_io.for_spark).
 """
 import glob
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,13 +34,19 @@ def _budget_and_price(dimitem: pd.DataFrame) -> dict:
     yyyyMMdd month ids), built from the local placeholder Budget.xlsx. Every price is written twice
     with different values, like a table with several price lists, to test that budget rows never double."""
     code_to_id = dict(zip(pd.to_numeric(dimitem.Code, errors="coerce"), dimitem.Id))
+    code_to_name = dict(zip(pd.to_numeric(dimitem.Code, errors="coerce"), dimitem.Name))
     b = pd.read_excel(ROOT / "data" / "Master Data" / "Budget.xlsx")
     months = [c for c in b.columns if "-" in str(c)]
     long = b.melt(id_vars=["ItemCode", "BudgetPrice"], value_vars=months, var_name="m", value_name="Qty")
     long["DateId"] = pd.to_datetime(long.m, format="%b-%y").dt.strftime("%Y%m%d").astype(int)
     long["ItemId"] = long.ItemCode.map(code_to_id)
     long = long.dropna(subset=["ItemId"])
-    budget = long.assign(Value=long.Qty * long.BudgetPrice)[["DateId", "ItemId", "Qty", "Value"]]
+    # budget keyed by the item CODE (what factprimarybudget appears to use), with product names;
+    # BUDGET_KEY=id switches to dimitem Id keys to test the other reading
+    long["ItemName"] = long.ItemCode.map(code_to_name)
+    budget = long.assign(Value=long.Qty * long.BudgetPrice,
+                         ItemId=long.ItemId if os.environ.get("BUDGET_KEY") == "id" else long.ItemCode)
+    budget = budget[["DateId", "ItemId", "ItemName", "Qty", "Value"]]
     price = long[["ItemId", "DateId"]].rename(columns={"DateId": "MonthId"}).assign(UnitPrice=120.0)
     price = pd.concat([price, price.assign(UnitPrice=100.0)], ignore_index=True)
     return {"fact.factprimarybudget": budget, "dimension.dimdistributorprice": price}
@@ -73,7 +80,7 @@ def main(out):
     tables["forecast_net_forecast"] = pd.concat(runs, ignore_index=True)
     gold = {
         "fact.factuploadforecast": pd.read_excel(ROOT / "data" / "dw_exports" / "factuploadforecast.xlsx"),
-        "main.dimitem": pd.read_excel(ROOT / "data" / "dw_exports" / "dimitem.xlsx", usecols=["Id", "Code"]),
+        "main.dimitem": pd.read_excel(ROOT / "data" / "dw_exports" / "dimitem.xlsx", usecols=["Id", "Code", "Name"]),
     }
     gold.update(_budget_and_price(gold["main.dimitem"]))
     for name, df in list(tables.items()) + [(f"@{k}", v) for k, v in gold.items()]:

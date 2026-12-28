@@ -7,15 +7,39 @@
 
 -- 0a. Budget by product and month (factprimarybudget): units and value. Rows for the same product and
 --     month are added up. The month is the first 6 digits of DateId, so yyyyMMdd, yyyyMM and dates all work.
+--     ItemId in this table may be the item code itself or the dimitem Id (many Ids are also valid codes, so the
+--     numbers alone cannot tell). The budget also stores ItemName, so the view uses whichever reading gives
+--     matching product names for more items. Matched_By says which one was used; check h shows the counts.
 CREATE OR REPLACE VIEW pharma_test.frctest.forecast_budget AS
+WITH items AS (
+  SELECT Id, CAST(Code AS INT) AS Code, upper(trim(Name)) AS Name_U FROM pharma_gold.default.dimitem
+),
+score AS (
+  SELECT
+    count(DISTINCT CASE WHEN upper(trim(b.ItemName)) = c.Name_U THEN b.ItemId END) AS by_code_names,
+    count(DISTINCT CASE WHEN upper(trim(b.ItemName)) = i.Name_U THEN b.ItemId END) AS by_id_names,
+    count(DISTINCT c.Code)                                                        AS by_code_keys,
+    count(DISTINCT i.Id)                                                          AS by_id_keys
+  FROM pharma_gold.fact.factprimarybudget b
+  LEFT JOIN items c ON c.Code = CAST(b.ItemId AS INT)
+  LEFT JOIN items i ON i.Id = b.ItemId
+),
+k AS (
+  SELECT CASE WHEN by_code_names > by_id_names
+                OR (by_code_names = by_id_names AND by_code_keys >= by_id_keys) THEN 'item code' ELSE 'dimitem Id' END AS Matched_By
+  FROM score
+)
 SELECT
-  CAST(i.Code AS INT)                                                             AS ItemCode,
-  CAST(substr(regexp_replace(CAST(b.DateId AS STRING), '-', ''), 1, 6) AS INT)    AS Budget_YM,
-  sum(CAST(b.Qty AS DOUBLE))                                                      AS Budget_Qty,
-  sum(CAST(b.Value AS DOUBLE))                                                    AS Budget_Value
+  CASE WHEN k.Matched_By = 'item code' THEN CAST(b.ItemId AS INT) ELSE i.Code END         AS ItemCode,
+  CAST(substr(regexp_replace(CAST(b.DateId AS STRING), '-', ''), 1, 6) AS INT)          AS Budget_YM,
+  sum(CAST(b.Qty AS DOUBLE))                                                            AS Budget_Qty,
+  sum(CAST(b.Value AS DOUBLE))                                                          AS Budget_Value,
+  k.Matched_By
 FROM pharma_gold.fact.factprimarybudget b
-JOIN pharma_gold.default.dimitem i ON i.Id = b.ItemId
-GROUP BY CAST(i.Code AS INT), CAST(substr(regexp_replace(CAST(b.DateId AS STRING), '-', ''), 1, 6) AS INT);
+CROSS JOIN k
+LEFT JOIN items i ON i.Id = b.ItemId
+WHERE k.Matched_By = 'item code' OR i.Code IS NOT NULL
+GROUP BY 1, 2, k.Matched_By;
 
 -- 0b. Distributor unit price by product and month (dimdistributorprice). One price per product and month:
 --     if the table holds several (check e below), the highest is kept so the budget rows never double.
@@ -336,15 +360,16 @@ SELECT 'price', min(Price_YM), max(Price_YM), count(DISTINCT ItemCode) FROM phar
 SELECT count(*) AS products, count(Next_Budget) AS with_next_budget, count(Unit_Price) AS with_price,
        round(100 * sum(Last_Actual) / sum(CASE WHEN Last_Budget > 0 THEN Last_Budget END), 1) AS last_month_achievement_pct
 FROM pharma_test.frctest.dash_forecast_table;
--- h. Budget diagnostic (send the result if the dashboard shows a budget for only a few products):
---    how budget ItemId values match the item list (as dimitem.Id, or as the item code itself) and which months exist.
-SELECT count(*) AS budget_rows, count(DISTINCT b.ItemId) AS budget_items,
-       min(CAST(b.DateId AS STRING)) AS first_dateid, max(CAST(b.DateId AS STRING)) AS last_dateid,
-       count(DISTINCT CASE WHEN i.Id IS NOT NULL THEN b.ItemId END)   AS items_matching_dimitem_id,
-       count(DISTINCT CASE WHEN c.Code IS NOT NULL THEN b.ItemId END) AS items_matching_item_code
+-- h. Budget product key: how many budget items get the same product NAME when ItemId is read as the item
+--    code vs as the dimitem Id, and which one the view uses (Matched_By).
+WITH items AS (SELECT Id, CAST(Code AS INT) AS Code, upper(trim(Name)) AS Name_U FROM pharma_gold.default.dimitem)
+SELECT count(DISTINCT b.ItemId)                                                          AS budget_items,
+       count(DISTINCT CASE WHEN upper(trim(b.ItemName)) = c.Name_U THEN b.ItemId END)    AS name_matches_as_item_code,
+       count(DISTINCT CASE WHEN upper(trim(b.ItemName)) = i.Name_U THEN b.ItemId END)    AS name_matches_as_dimitem_id,
+       (SELECT max(Matched_By) FROM pharma_test.frctest.forecast_budget)                 AS view_uses
 FROM pharma_gold.fact.factprimarybudget b
-LEFT JOIN pharma_gold.default.dimitem i ON i.Id = b.ItemId
-LEFT JOIN (SELECT DISTINCT Code FROM pharma_gold.default.dimitem) c ON CAST(c.Code AS STRING) = CAST(b.ItemId AS STRING);
+LEFT JOIN items c ON c.Code = CAST(b.ItemId AS INT)
+LEFT JOIN items i ON i.Id = b.ItemId;
 -- i. Budget by month as the source holds it (the last 15 months on file).
 SELECT substr(regexp_replace(CAST(DateId AS STRING), '-', ''), 1, 6) AS month, count(DISTINCT ItemId) AS items,
        round(sum(Qty), 0) AS budget_units, round(sum(Value), 0) AS budget_value
