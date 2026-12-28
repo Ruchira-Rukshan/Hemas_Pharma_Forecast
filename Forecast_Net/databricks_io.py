@@ -73,14 +73,33 @@ def env_for(data_dir: Path, output_root: Path, repo_root: Path) -> dict:
 
 
 # ------------------------------------------------------------------ reading ----
+MAX_DATE = "2200-12-31"     # stands in for SAP's "no end date" placeholders such as 9999-12-31
+
+
 def to_pandas(sdf) -> pd.DataFrame:
-    """Spark DataFrame -> pandas, with DECIMAL columns cast to double (pandas would give objects)."""
+    """Spark DataFrame -> pandas.
+    DECIMAL -> double (pandas would give objects). DATE / TIMESTAMP -> text, as in the old CSV exports:
+    pandas cannot hold dates past 2262, and SAP uses 9999-12-31 for "no end date" (e.g. GRN SLEDBBD),
+    which made toPandas fail with ArrowInvalid. Years past 2200 become MAX_DATE."""
     try:
         from pyspark.sql import functions as F
-        from pyspark.sql.types import DecimalType
-        dec = [f.name for f in sdf.schema.fields if isinstance(f.dataType, DecimalType)]
-        for c in dec:
-            sdf = sdf.withColumn(c, F.col(c).cast("double"))
+        from pyspark.sql.types import DateType, DecimalType, TimestampType
+        try:
+            from pyspark.sql.types import TimestampNTZType
+            date_types = (DateType, TimestampType, TimestampNTZType)
+        except ImportError:
+            date_types = (DateType, TimestampType)
+        for f in sdf.schema.fields:
+            c = F.col(f"`{f.name}`")
+            if isinstance(f.dataType, DecimalType):
+                sdf = sdf.withColumn(f.name, c.cast("double"))
+            elif isinstance(f.dataType, date_types):
+                # one fixed format per column (like the old CSVs), so pandas parses every row the same way
+                if isinstance(f.dataType, DateType):
+                    fmt, cap = "yyyy-MM-dd", MAX_DATE
+                else:
+                    fmt, cap = "yyyy-MM-dd HH:mm:ss.SSS", MAX_DATE + " 00:00:00.000"
+                sdf = sdf.withColumn(f.name, F.when(F.year(c) > 2200, F.lit(cap)).otherwise(F.date_format(c, fmt)))
     except ImportError:          # tests use a fake Spark
         pass
     pdf = sdf.toPandas()
