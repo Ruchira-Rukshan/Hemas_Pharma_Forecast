@@ -165,6 +165,8 @@ WHERE rn = 1;
 --    last closed month: actual vs our forecast vs the sales team's forecast, and each one's error;
 --    next month: our forecast (with its 80% range) vs the sales team's; plus L3M average, stock and cover.
 --    "Our forecast for last month" = M+1 of the latest run made one month earlier.
+--    Rows = every product we forecast, every active product (some have never sold, so there is
+--    nothing to forecast), and every product the sales team forecasts for next month. Forecast_Note says which.
 CREATE OR REPLACE VIEW pharma_test.frctest.dash_forecast_table AS
 WITH lat AS (
   SELECT * FROM pharma_test.frctest.forecast_net_forecast_latest
@@ -209,7 +211,10 @@ act AS (
     sum(CASE WHEN CAST(s.Time_Index AS INT) = m.last_ym
              THEN greatest(CAST(s.Distributor_Inventory_Qty AS DOUBLE), 0) END)               AS DB_Stock,
     sum(CASE WHEN CAST(s.Time_Index AS INT) BETWEEN m.fy_from AND m.last_ym
-             THEN greatest(CAST(s.Net_Sales_Qty AS DOUBLE), 0) ELSE 0 END)                    AS FYTD_Actual
+             THEN greatest(CAST(s.Net_Sales_Qty AS DOUBLE), 0) ELSE 0 END)                    AS FYTD_Actual,
+    max(CASE WHEN CAST(s.Time_Index AS INT) = m.last_ym THEN CAST(s.Statusnumber AS INT) END) AS Status_No,
+    max(CASE WHEN CAST(s.Time_Index AS INT) = m.last_ym THEN s.Status END)                  AS Status,
+    sum(greatest(CAST(s.Net_Sales_Qty AS DOUBLE), 0))                                       AS Lifetime_Sales
   FROM pharma_test.frctest.sales_forecast_input_latest s CROSS JOIN m
   GROUP BY CAST(s.itemcode AS INT)
 ),
@@ -230,6 +235,13 @@ bud AS (
   FROM pharma_test.frctest.forecast_budget b CROSS JOIN m
   GROUP BY b.ItemCode
 ),
+products AS (
+  SELECT ItemCode FROM nxt
+  UNION
+  SELECT ItemCode FROM act WHERE Status_No = 1
+  UNION
+  SELECT ItemCode FROM team_next
+),
 price AS (            -- newest price at or before next month
   SELECT ItemCode, Unit_Price
   FROM (
@@ -242,8 +254,12 @@ price AS (            -- newest price at or before next month
 )
 SELECT
   coalesce(i.AgencyName, 'Unknown')                                       AS AgencyName,
-  n.ItemCode,
-  coalesce(i.ItemName, CAST(n.ItemCode AS STRING))                         AS ItemName,
+  pd.ItemCode,
+  coalesce(i.ItemName, CAST(pd.ItemCode AS STRING))                        AS ItemName,
+  CASE WHEN n.ItemCode IS NOT NULL THEN 'Forecast'
+       WHEN a.Status_No = 1 AND coalesce(a.Lifetime_Sales, 0) = 0 THEN 'Active, never sold: no forecast'
+       WHEN a.Status_No = 1 THEN 'Active, no forecast'
+       ELSE concat('Not active (', coalesce(a.Status, 'not in sales feed'), '): sales team only') END AS Forecast_Note,
   i.Category,
   to_date(CAST(m.last_ym AS STRING), 'yyyyMM')                             AS Last_Month,
   round(a.Last_Actual, 0)                                                  AS Last_Actual,
@@ -282,15 +298,16 @@ SELECT
   n.Reliability,
   n.ABC_Class,
   n.Product_Segment
-FROM nxt n
+FROM products pd
 CROSS JOIN m
-LEFT JOIN prev p       ON p.ItemCode = n.ItemCode
-LEFT JOIN act a        ON a.ItemCode = n.ItemCode
-LEFT JOIN team_last tl ON tl.ItemCode = n.ItemCode
-LEFT JOIN team_next tn ON tn.ItemCode = n.ItemCode
-LEFT JOIN bud b        ON b.ItemCode = n.ItemCode
-LEFT JOIN price pr     ON pr.ItemCode = n.ItemCode
-LEFT JOIN pharma_test.frctest.forecast_item_master i ON i.ItemCode = n.ItemCode;
+LEFT JOIN nxt n        ON n.ItemCode = pd.ItemCode
+LEFT JOIN prev p       ON p.ItemCode = pd.ItemCode
+LEFT JOIN act a        ON a.ItemCode = pd.ItemCode
+LEFT JOIN team_last tl ON tl.ItemCode = pd.ItemCode
+LEFT JOIN team_next tn ON tn.ItemCode = pd.ItemCode
+LEFT JOIN bud b        ON b.ItemCode = pd.ItemCode
+LEFT JOIN price pr     ON pr.ItemCode = pd.ItemCode
+LEFT JOIN pharma_test.frctest.forecast_item_master i ON i.ItemCode = pd.ItemCode;
 
 -- ------------------------------------------------------------------------- checks
 -- a. Forecast rows (expect about 800 products x 6).
@@ -300,6 +317,9 @@ SELECT Series, min(Month) AS first_month, max(Month) AS last_month, count(*) AS 
 FROM pharma_test.frctest.dash_actual_vs_forecast GROUP BY Series;
 -- c. Shortages by priority.
 SELECT Priority, count(*) AS products FROM pharma_test.frctest.dash_shortages GROUP BY Priority ORDER BY Priority;
+-- d0. Forecast table rows by kind (Forecast / active never sold / not active, sales team only).
+SELECT Forecast_Note, count(*) AS products, round(sum(Next_Team_Forecast), 0) AS sales_team_next_month
+FROM pharma_test.frctest.dash_forecast_table GROUP BY Forecast_Note ORDER BY products DESC;
 -- d. Forecast table: products, and how many have each comparison figure.
 SELECT count(*) AS products, count(Last_Sys_Forecast) AS with_last_sys, count(Last_Team_Forecast) AS with_last_team,
        count(Next_Team_Forecast) AS with_next_team, min(Last_Month) AS last_month, min(Next_Month) AS next_month
@@ -316,3 +336,17 @@ SELECT 'price', min(Price_YM), max(Price_YM), count(DISTINCT ItemCode) FROM phar
 SELECT count(*) AS products, count(Next_Budget) AS with_next_budget, count(Unit_Price) AS with_price,
        round(100 * sum(Last_Actual) / sum(CASE WHEN Last_Budget > 0 THEN Last_Budget END), 1) AS last_month_achievement_pct
 FROM pharma_test.frctest.dash_forecast_table;
+-- h. Budget diagnostic (send the result if the dashboard shows a budget for only a few products):
+--    how budget ItemId values match the item list (as dimitem.Id, or as the item code itself) and which months exist.
+SELECT count(*) AS budget_rows, count(DISTINCT b.ItemId) AS budget_items,
+       min(CAST(b.DateId AS STRING)) AS first_dateid, max(CAST(b.DateId AS STRING)) AS last_dateid,
+       count(DISTINCT CASE WHEN i.Id IS NOT NULL THEN b.ItemId END)   AS items_matching_dimitem_id,
+       count(DISTINCT CASE WHEN c.Code IS NOT NULL THEN b.ItemId END) AS items_matching_item_code
+FROM pharma_gold.fact.factprimarybudget b
+LEFT JOIN pharma_gold.default.dimitem i ON i.Id = b.ItemId
+LEFT JOIN (SELECT DISTINCT Code FROM pharma_gold.default.dimitem) c ON CAST(c.Code AS STRING) = CAST(b.ItemId AS STRING);
+-- i. Budget by month as the source holds it (the last 15 months on file).
+SELECT substr(regexp_replace(CAST(DateId AS STRING), '-', ''), 1, 6) AS month, count(DISTINCT ItemId) AS items,
+       round(sum(Qty), 0) AS budget_units, round(sum(Value), 0) AS budget_value
+FROM pharma_gold.fact.factprimarybudget
+GROUP BY 1 ORDER BY 1 DESC LIMIT 15;

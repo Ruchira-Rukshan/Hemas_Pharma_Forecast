@@ -179,7 +179,7 @@ def build() -> dict:
     fc_table = page("forecast_table", "Forecast", [
         place(select_filter("AgencyName", "Agency", ["fct"]), 0, 0, 2, 2),
         place(select_filter("ItemName", "Product", ["fct"]), 2, 0, 2, 2),
-        place(select_filter("Reliability", "Reliability", ["fct"]), 4, 0, 2, 2),
+        place(select_filter("Forecast_Note", "Status", ["fct"]), 4, 0, 2, 2),
         place(counter("fct", "next_sys", "SUM(`Next_Sys_Forecast`)", "Next month: system forecast (units)"),
               0, 2, 2, 3),
         place(counter("fct", "next_team", "SUM(`Next_Team_Forecast`)", "Next month: sales team forecast (units)"),
@@ -197,7 +197,7 @@ def build() -> dict:
                       "April to last closed month."), 4, 8, 2, 3),
         place(table("fct", [
             ("AgencyName", "Agency", "str"), ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"),
-            ("Last_Month", "Last month", "date"), ("Last_Actual", "Actual", "num"),
+            ("Forecast_Note", "Status", "str"), ("Last_Month", "Last month", "date"), ("Last_Actual", "Actual", "num"),
             ("Last_Sys_Forecast", "System forecast", "num"), ("Last_Team_Forecast", "Sales team forecast", "num"),
             ("Sys_vs_Actual_Pct", "System vs actual %", "pct"), ("Team_vs_Actual_Pct", "Sales team vs actual %", "pct"),
             ("Closer_To_Actual", "Closer", "str"),
@@ -215,7 +215,8 @@ def build() -> dict:
             ("FY_Progress_Pct", "Annual progress %", "pct"),
             ("Reliability", "Reliability", "str"), ("ABC_Class", "ABC", "str")],
             "Forecast by product: system vs sales team",
-            "Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, "
+            "Every product: those we forecast, active products with no sales history (no forecast possible) "
+            "and products only the sales team forecasts (see Status). Last month = latest closed month: actual sales, the forecast our system made for it one month earlier, "
             "and the sales team's latest saved forecast. vs actual % = (forecast - actual) / actual. "
             "Next month: our forecast with its 80% range, next to the sales team's. "
             "Stock = month-end warehouse and distributor stock; Cover = stock / L3M average. "
