@@ -48,7 +48,7 @@ Re-running a month replaces that run's rows, so it never duplicates them.
 4. **Snapshot table:** if `sales_forecast_input_snapshots` exists from an earlier run, drop it once. Then run
    `sql/job_monthly_snapshot.sql` once, which creates `sales_forecast_input_latest`.
 5. **Run history folder:** in the Volume `forecast_net`, delete the test folders and create one folder `outputs`.
-6. **Test the inputs:** open `databricks/run_monthly.py` on a cluster with **15.4 LTS ML** or newer. Set:
+6. **Test the inputs:** open `databricks/run_monthly.py` (shown as `run_monthly`) on serverless compute or a **15.4 LTS ML** cluster. Its first cell installs LightGBM. Set:
    - `mode` = `inputs_only`
    - `contract_po_table` = blank (uses `forecast_contract_po`)
 

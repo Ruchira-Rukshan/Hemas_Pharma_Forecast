@@ -83,7 +83,11 @@ def to_pandas(sdf) -> pd.DataFrame:
             sdf = sdf.withColumn(c, F.col(c).cast("double"))
     except ImportError:          # tests use a fake Spark
         pass
-    return sdf.toPandas()
+    pdf = sdf.toPandas()
+    # Serverless (Spark Connect) puts query metrics (PlanMetrics objects) in DataFrame.attrs;
+    # pandas then fails to write parquet ("PlanMetrics is not JSON serializable"). Data is unchanged.
+    pdf.attrs = {}
+    return pdf
 
 
 def check_columns(df: pd.DataFrame, need: list[str], name: str) -> None:

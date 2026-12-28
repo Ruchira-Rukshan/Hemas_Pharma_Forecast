@@ -49,6 +49,13 @@ class Inputs(unittest.TestCase):
             dio.materialize_inputs(FakeSpark(_tables()), Path(tmp), dict(self.names(), LEAD_TIME=""))
             self.assertFalse((Path(tmp) / "raw_supply" / "LeadTime.csv").exists())
 
+    def test_serverless_metrics_do_not_break_parquet(self):
+        spark = FakeSpark(_tables())
+        spark.serverless = True
+        with tempfile.TemporaryDirectory() as tmp:
+            dio.materialize_inputs(spark, Path(tmp), self.names())
+            self.assertTrue((Path(tmp) / "sales_feed.parquet").exists())
+
     def test_contract_table_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "contract & costing"):

@@ -5,8 +5,18 @@
 # MAGIC scores last month's forecast, builds the shortage list, and writes the results to Delta tables:
 # MAGIC `forecast_net_forecast`, `forecast_net_shortages`, `forecast_net_scores` (each with a `_latest` table).
 # MAGIC
-# MAGIC **Run it** on a cluster with Databricks Runtime **15.4 LTS ML** or newer (it has LightGBM and MLflow).
+# MAGIC **Run it** on serverless compute or on a cluster with Databricks Runtime 15.4 LTS ML or newer.
 # MAGIC Start with `mode = inputs_only` to check that every table can be read.
+
+# COMMAND ----------
+
+# MAGIC %pip install -q "lightgbm==4.7.0" "mlflow>=2.14,<4" "openpyxl>=3.1"
+
+# COMMAND ----------
+
+# The cell above installs what the forecast needs (serverless has no LightGBM; on an ML runtime it is
+# quick). LightGBM is pinned to the version the model settings were validated with.
+dbutils.library.restartPython()
 
 # COMMAND ----------
 

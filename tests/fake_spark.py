@@ -11,7 +11,10 @@ class FakeDF:
         self.pdf, self.spark, self.schema = pdf, spark, _Schema()
 
     def toPandas(self):
-        return self.pdf.copy()
+        out = self.pdf.copy()
+        if self.spark is not None and getattr(self.spark, "serverless", False):
+            out.attrs["metrics"] = [object()]      # like Spark Connect's PlanMetrics: not JSON-serializable
+        return out
 
     @property
     def write(self):
