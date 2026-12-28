@@ -1,4 +1,4 @@
-# Databricks Asset Bundle: deploys the monthly Forecast_Net job from this repo.
+# Databricks Asset Bundle: deploys the monthly Forecast_Net job and its AI/BI dashboard from this repo.
 #
 #   databricks bundle validate
 #   databricks bundle deploy            # creates / updates the job (schedule starts PAUSED)
@@ -26,6 +26,12 @@ variables:
     default: "202610"
 
 resources:
+  dashboards:
+    forecast_net_dashboard:
+      display_name: Hemas Pharma Forecast
+      file_path: ./databricks/dashboards/forecast_net.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+
   jobs:
     forecast_net_monthly:
       name: forecast_net_monthly

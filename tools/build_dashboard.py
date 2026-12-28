@@ -1,0 +1,212 @@
+"""Builds databricks/dashboards/forecast_net.lvdash.json, the Forecast_Net AI/BI dashboard.
+
+    python tools/build_dashboard.py
+
+Pages: Overview, Product forecast, Shortages, Accuracy. Every dataset reads a view from
+sql/dashboard_views.sql, so the dashboard always shows the latest monthly run.
+Edit this script (not the JSON) and re-run it to change the dashboard.
+"""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "databricks" / "dashboards" / "forecast_net.lvdash.json"
+S = "pharma_test.frctest"
+
+DATASETS = {
+    "forecast": ("Forecast (latest run)", f"SELECT * FROM {S}.dash_forecast"),
+    "avf": ("Actual vs forecast", f"SELECT * FROM {S}.dash_actual_vs_forecast"),
+    "short": ("Shortages (latest run)", f"SELECT * FROM {S}.dash_shortages"),
+    "acc": ("Accuracy", f"SELECT * FROM {S}.dash_accuracy"),
+    "acc_latest": ("Latest M+1 accuracy", f"""SELECT WAPE, Bias, Forecast_Month, SKUs
+FROM {S}.dash_accuracy
+WHERE Method = 'Forecast (model)' AND Horizon = 'M+1'
+ORDER BY Forecast_Month DESC, Run_Id DESC
+LIMIT 1"""),
+}
+
+_n = [0]
+
+
+def _id(prefix):
+    _n[0] += 1
+    return f"{prefix}_{_n[0]:03d}"
+
+
+def field(name, expr=None):
+    return {"name": name, "expression": expr or f"`{name}`"}
+
+
+def query(ds, fields, disaggregated=False, name="main_query"):
+    return {"name": name, "query": {"datasetName": ds, "fields": fields, "disaggregated": disaggregated}}
+
+
+def frame(title, description=None):
+    f = {"showTitle": True, "title": title}
+    if description:
+        f["showDescription"] = True
+        f["description"] = description
+    return f
+
+
+def counter(ds, expr_name, expr, title, description=None):
+    return {"name": _id("counter"),
+            "queries": [query(ds, [field(expr_name, expr)])],
+            "spec": {"version": 2, "widgetType": "counter",
+                     "encodings": {"value": {"fieldName": expr_name, "displayName": title}},
+                     "frame": frame(title, description)}}
+
+
+def line(ds, x, y_name, y_expr, color, title, description=None):
+    xn = f"monthly({x})"
+    return {"name": _id("line"),
+            "queries": [query(ds, [field(xn, f'DATE_TRUNC("MONTH", `{x}`)'), field(y_name, y_expr), field(color)])],
+            "spec": {"version": 3, "widgetType": "line",
+                     "encodings": {"x": {"fieldName": xn, "scale": {"type": "temporal"}, "displayName": "Month"},
+                                   "y": {"fieldName": y_name, "scale": {"type": "quantitative"}, "displayName": y_name},
+                                   "color": {"fieldName": color, "scale": {"type": "categorical"}, "displayName": color}},
+                     "frame": frame(title, description)}}
+
+
+def bar(ds, x, y_name, y_expr, title, description=None, sort_desc=True):
+    return {"name": _id("bar"),
+            "queries": [query(ds, [field(x), field(y_name, y_expr)])],
+            "spec": {"version": 3, "widgetType": "bar",
+                     "encodings": {"x": {"fieldName": x, "scale": {"type": "categorical",
+                                                                    **({"sort": {"by": "y-reversed"}} if sort_desc else {})},
+                                         "displayName": x},
+                                   "y": {"fieldName": y_name, "scale": {"type": "quantitative"}, "displayName": y_name}},
+                     "frame": frame(title, description)}}
+
+
+_TYPES = {"int": ("integer", "number", "right"), "num": ("float", "number", "right"),
+          "str": ("string", "string", "left"), "date": ("date", "datetime", "left")}
+
+
+def table(ds, cols, title, description=None):
+    """cols: list of (fieldName, displayName, kind) with kind in int / num / str / date."""
+    columns = []
+    for i, (f, disp, kind) in enumerate(cols):
+        typ, display_as, align = _TYPES[kind]
+        c = {"fieldName": f, "booleanValues": ["false", "true"], "imageUrlTemplate": "{{ @ }}",
+             "imageTitleTemplate": "{{ @ }}", "imageWidth": "", "imageHeight": "", "linkUrlTemplate": "{{ @ }}",
+             "linkTextTemplate": "{{ @ }}", "linkTitleTemplate": "{{ @ }}", "linkOpenInNewTab": True,
+             "type": typ, "displayAs": display_as, "visible": True, "order": 100000 + i, "title": f,
+             "allowSearch": kind == "str", "alignContent": align, "allowHTML": False, "highlightLinks": False,
+             "useMonospaceFont": False, "preserveWhitespace": False, "displayName": disp}
+        if kind == "num":
+            c["numberFormat"] = "#,##0"
+        if kind == "date":
+            c["dateTimeFormat"] = "YYYY-MM"
+        columns.append(c)
+    return {"name": _id("table"),
+            "queries": [query(ds, [field(f) for f, _, _ in cols], disaggregated=True)],
+            "spec": {"version": 1, "widgetType": "table",
+                     "encodings": {"columns": columns},
+                     "invisibleColumns": [], "allowHTMLByDefault": False, "itemsPerPage": 25,
+                     "paginationSize": "default", "condensed": True, "withRowNumber": False,
+                     "frame": frame(title, description)}}
+
+
+def select_filter(col, title, datasets, multi=True):
+    """A filter that applies to every listed dataset having column `col`."""
+    queries, fields = [], []
+    for ds in datasets:
+        qn = f"filter_{ds}_{col}"
+        queries.append(query(ds, [field(col), field(f"{col}_associativity",
+                                                      "COUNT_IF(`associative_filter_predicate_group`)")], name=qn))
+        fields.append({"fieldName": col, "displayName": title, "queryName": qn})
+    return {"name": _id("filter"),
+            "queries": queries,
+            "spec": {"version": 2, "widgetType": "filter-multi-select" if multi else "filter-single-select",
+                     "encodings": {"fields": fields},
+                     "frame": frame(title)}}
+
+
+def text(md):
+    return {"name": _id("text"), "multilineTextboxSpec": {"lines": [md]}}
+
+
+def place(widget, x, y, w, h):
+    return {"widget": widget, "position": {"x": x, "y": y, "width": w, "height": h}}
+
+
+def page(name, title, layout):
+    return {"name": name, "displayName": title, "layout": layout, "pageType": "PAGE_TYPE_CANVAS"}
+
+
+def build() -> dict:
+    _n[0] = 0
+    overview = page("overview", "Overview", [
+        place(text("## Hemas pharma demand forecast\nNet sales forecast for the next 6 months, the products "
+                   "likely to run short, and how accurate earlier forecasts were. Updated after each monthly run."),
+              0, 0, 6, 2),
+        place(counter("forecast", "products", "COUNT(DISTINCT `ItemCode`)", "Products forecast"), 0, 2, 2, 3),
+        place(counter("forecast", "next_month_units",
+                      "SUM(CASE WHEN `Horizon` = 'M+1' THEN `Forecast_Qty` ELSE 0 END)",
+                      "Next month forecast (units)"), 2, 2, 2, 3),
+        place(counter("short", "urgent", "COUNT_IF(`Priority` = 1)", "Urgent shortages",
+                      "Products short soon with nothing on order"), 4, 2, 2, 3),
+        place(line("avf", "Month", "Units", "SUM(`Qty`)", "Series", "Total net sales: actual and forecast",
+                   "All forecast products. Forecast months start after the last closed month."), 0, 5, 4, 7),
+        place(counter("acc_latest", "wape", "MAX(`WAPE`)", "Last month's forecast error (WAPE %)",
+                      "Weighted error of the M+1 forecast on the latest closed month. Lower is better."), 4, 5, 2, 3),
+        place(counter("acc_latest", "bias", "MAX(`Bias`)", "Bias %",
+                      "Negative = forecast below actual sales."), 4, 8, 2, 4),
+        place(bar("forecast", "AgencyName", "Units",
+                  "SUM(CASE WHEN `Horizon` = 'M+1' THEN `Forecast_Qty` ELSE 0 END)",
+                  "Next month forecast by agency"), 0, 12, 6, 7),
+    ])
+    product = page("product", "Product forecast", [
+        place(select_filter("AgencyName", "Agency", ["forecast", "avf"]), 0, 0, 2, 2),
+        place(select_filter("ItemName", "Product", ["forecast", "avf"]), 2, 0, 2, 2),
+        place(select_filter("Reliability", "Reliability", ["forecast"]), 4, 0, 2, 2),
+        place(line("avf", "Month", "Units", "SUM(`Qty`)", "Series", "Actual and forecast",
+                   "Pick a product or agency above to focus the chart."), 0, 2, 6, 7),
+        place(table("forecast", [
+            ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"), ("AgencyName", "Agency", "str"),
+            ("Horizon", "Horizon", "str"), ("Forecast_Month", "Month", "date"),
+            ("Forecast_Qty", "Forecast", "num"), ("Lower_80", "Low (80%)", "num"),
+            ("Upper_80", "High (80%)", "num"), ("Demand_Qty", "Demand", "num"),
+            ("Reliability", "Reliability", "str"), ("ABC_Class", "ABC", "str"),
+            ("Product_Segment", "Segment", "str"), ("Reliability_Reasons", "Why", "str")],
+            "Forecast by product and month",
+            "Low / High: actual sales should fall in this range 8 times out of 10. "
+            "Demand: what would sell with no stock-outs."), 0, 9, 6, 10),
+    ])
+    shortages = page("shortages", "Shortages", [
+        place(select_filter("AgencyName", "Agency", ["short"]), 0, 0, 2, 2),
+        place(select_filter("Priority", "Priority", ["short"]), 2, 0, 2, 2),
+        place(counter("short", "short_products", "COUNT(DISTINCT `ItemCode`)", "Products at risk"), 4, 0, 2, 2),
+        place(bar("short", "AgencyName", "Lost units (6 months)", "SUM(`Lost_6m`)",
+                  "Sales at risk by agency (next 6 months)"), 0, 2, 6, 6),
+        place(table("short", [
+            ("Priority", "Priority", "int"), ("ItemCode", "Item", "int"), ("ItemName", "Product", "str"),
+            ("AgencyName", "Agency", "str"), ("Action", "Action", "str"),
+            ("First_Shortage_Month", "Short from", "str"), ("Start_Stock", "Stock now", "num"),
+            ("Incoming_Confirmed", "Incoming", "num"), ("Next_Delivery", "Next delivery", "str"),
+            ("Lead_Time_Months", "Lead time (months)", "int"), ("Lost_3m", "Lost 3 months", "num"),
+            ("Lost_6m", "Lost 6 months", "num"), ("ABC", "ABC", "str"), ("Reliability", "Reliability", "str")],
+            "Shortage list", "Priority 1 = act now. Lost = forecast sales that stock will not cover."), 0, 8, 6, 11),
+    ])
+    accuracy = page("accuracy", "Accuracy", [
+        place(select_filter("Horizon", "Horizon", ["acc"], multi=False), 0, 0, 2, 2),
+        place(text("WAPE = total absolute error / total actual sales. Lower is better. "
+                   "The model should stay below the 3-month average."), 2, 0, 4, 2),
+        place(line("acc", "Forecast_Month", "WAPE %", "AVG(`WAPE`)", "Method", "Forecast error by month"),
+              0, 2, 6, 7),
+        place(table("acc", [
+            ("Forecast_Month", "Month", "date"), ("Horizon", "Horizon", "str"), ("Method", "Method", "str"),
+            ("WAPE", "WAPE %", "num"), ("Bias", "Bias %", "num"), ("SKUs", "Products", "int"),
+            ("Actual", "Actual units", "num"), ("Forecast", "Forecast units", "num"),
+            ("Run_Id", "Forecast run", "str")], "All scores"), 0, 9, 6, 9),
+    ])
+    return {"datasets": [{"name": k, "displayName": d, "queryLines": [l + "\n" for l in q.split("\n")]}
+                         for k, (d, q) in DATASETS.items()],
+            "pages": [overview, product, shortages, accuracy]}
+
+
+if __name__ == "__main__":
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(build(), indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {OUT}")

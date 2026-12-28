@@ -84,7 +84,33 @@ The job lifts the rule by itself once the snapshot is two months past it: the Ja
 October forecast on November and December. The run report says which way it went (`training_cap`).
 Nothing to change by hand.
 
+## The dashboard (Databricks AI/BI)
+File: `databricks/dashboards/forecast_net.lvdash.json`, built by `tools/build_dashboard.py` (change
+the script, not the JSON, then re-run it). It reads 4 views from `sql/dashboard_views.sql`, which
+always show the latest run, so the dashboard updates by itself after each monthly job.
+
+| Page | What it shows |
+|---|---|
+| Overview | products forecast, next month's units, urgent shortages, last month's error, actual vs forecast trend, forecast by agency |
+| Product forecast | filters for agency, product, reliability; actual vs forecast chart; forecast table with the 80% range |
+| Shortages | filters for agency and priority; sales at risk by agency; the shortage list with actions |
+| Accuracy | forecast error by month against the 3-month average; every score |
+
+**Set it up once, after the first monthly run:**
+1. Run `sql/dashboard_views.sql` in the SQL editor. Checks a–c should show about 800 products,
+   actual months up to the last closed month, and the shortages by priority.
+2. In your Git folder, open `databricks/dashboards/forecast_net.lvdash.json`. It opens as a
+   dashboard draft. (Or go to **Dashboards → Create → Import dashboard from file**.)
+3. Pick your SQL warehouse at the top, check the 4 pages, then click **Publish**. Leave
+   "Embed credentials" on so viewers don't need access to the tables themselves.
+4. **Share** it with the planning team. Optional: **Schedule** an email of the dashboard after the
+   job runs (for example 09:00 on the 5th).
+
+The bundle (`databricks bundle deploy`) also deploys the dashboard.
+
 ## Local check
 `python -m experiments.local_job_check <folder>` runs the whole job on the local data, served as fake tables.
 On 17 Dec 2026 it produced the same forecast as the v2 trial run, on every product. On 21 Dec 2026 a
 second run scored an earlier forecast and wrote the scores table.
+`python -m experiments.check_dashboard_sql <folder>/outputs` then runs the dashboard views and all 22
+dashboard queries on those results (DuckDB stands in for Databricks SQL).
