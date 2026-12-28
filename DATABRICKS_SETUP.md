@@ -26,7 +26,7 @@ forecast task (notebook) databricks/run_monthly.py -> Forecast_Net/monthly_job.p
 | GRN | `pharma_test.frctest.forecast_primary_grn` | from `sql/forecast_inputs.sql` |
 | TOBEGRN | `pharma_gold.default.vwtobegrns` | existing |
 | OPEN_PO | `pharma_gold.default.vwopenpurchaseorders` | existing |
-| CONTRACT_PO | `pharma_test.frctest.forecast_contract_po` | view on `sqlserver_dw.dbo.vwconractandcostingpurchaseorder` (federated: needs the SQL Server connection) |
+| CONTRACT_PO | `pharma_test.frctest.forecast_contract_po` | view on `pharma_gold.default.vwconractandcostingpurchaseorder` (POs from Dec 2024; tested on 28 Dec 2026: same forecast and shortage list as the full history from 2019) |
 | LEAD_TIME | `pharma_test.frctest.forecast_lead_time` | view on `vwitem.PlanningPeriodInMonths`, from `sql/forecast_inputs.sql` |
 
 ### Outputs, in `pharma_test.frctest`
@@ -57,7 +57,8 @@ Re-running a month replaces that run's rows, so it never duplicates them.
    and `forecast_net_shortages_latest`, and the MLflow experiment `/Shared/hemas_forecast_net`.
 
 ## When SQL Server is down
-The contract & costing POs are read live from SQL Server (`sqlserver_dw`). Each time the job reads
+The contract & costing POs now come from `pharma_gold`, so SQL Server is no longer needed. The
+fallback stays in place in case the view is switched back to `sqlserver_dw` (full history). Each time the job reads
 them, it saves a copy in `pharma_test.frctest.forecast_contract_po_saved`. If SQL Server cannot be
 reached, the job uses the saved copy instead of failing, and the run report shows
 `saved_copy_used` with the date of the copy.

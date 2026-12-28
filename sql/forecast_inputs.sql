@@ -49,11 +49,11 @@ FROM pharma_gold.default.vwitem
 WHERE PlanningPeriodInMonths IS NOT NULL;
 
 -- 4. Contract & costing purchase orders (was ConractandCostingPurchaseOrder.csv; the source keeps
---    the "Conract" spelling). Read through the federated SQL Server DW catalog, so this view needs
---    the sqlserver_dw connection to be up. If the data team lands the table in pharma_gold, change
---    only the FROM line.
---    Every good read by the monthly job is saved to pharma_test.frctest.forecast_contract_po_saved.
---    When SQL Server cannot be reached, the job uses that saved copy and says so in its report.
+--    the "Conract" spelling). pharma_gold.default.vwconractandcostingpurchaseorder holds POs from
+--    2024-12-02 only. The full history (from 2019) is sqlserver_dw.dbo.vwconractandcostingpurchaseorder,
+--    reachable only while the SQL Server connection works; to use it, change only the FROM line.
+--    Every good read by the monthly job is saved to pharma_test.frctest.forecast_contract_po_saved;
+--    if this view cannot be read, the job uses that saved copy and says so in its report.
 CREATE OR REPLACE VIEW pharma_test.frctest.forecast_contract_po AS
 SELECT
   CAST(ItemCode AS INT)              AS ItemCode,
@@ -64,7 +64,7 @@ SELECT
   AgreementNo,
   SupplierCode,
   SupplierName
-FROM sqlserver_dw.dbo.vwconractandcostingpurchaseorder;
+FROM pharma_gold.default.vwconractandcostingpurchaseorder;
 
 -- 5. Not needed as new objects (read directly, same columns as the old files):
 --      ToBeGRNs.csv            -> pharma_gold.default.vwtobegrns
@@ -87,18 +87,20 @@ FROM pharma_test.frctest.forecast_primary_grn;
 --    PONumber 46xxxxxxxx / 49xxxxxxxx, POQuantity, POCreateDate, QuantityToBeDelivered).
 --    Searched one catalog at a time, so it stays fast. The old file most likely came from the
 --    SQL Server DW, so start with c1.
+-- c1 / c2 search the SQL Server DW and fail while its connection is down. The answer is known
+-- (vwconractandcostingpurchaseorder), so they are kept only for reference:
 -- c1. SQL Server DW (columns)
-SELECT table_schema, table_name, column_name
-FROM sqlserver_dw.information_schema.columns
-WHERE lower(column_name) IN ('pocreatedate', 'poquantity', 'quantitytobedelivered', 'agreementno')
-ORDER BY table_schema, table_name;
+-- SELECT table_schema, table_name, column_name
+-- FROM sqlserver_dw.information_schema.columns
+-- WHERE lower(column_name) IN ('pocreatedate', 'poquantity', 'quantitytobedelivered', 'agreementno')
+-- ORDER BY table_schema, table_name;
 
 -- c2. SQL Server DW (table names)
-SELECT table_schema, table_name, table_type
-FROM sqlserver_dw.information_schema.tables
-WHERE lower(table_name) LIKE '%contract%' OR lower(table_name) LIKE '%costing%'
-   OR lower(table_name) LIKE '%purchaseorder%' OR lower(table_name) LIKE '%conract%'
-ORDER BY table_schema, table_name;
+-- SELECT table_schema, table_name, table_type
+-- FROM sqlserver_dw.information_schema.tables
+-- WHERE lower(table_name) LIKE '%contract%' OR lower(table_name) LIKE '%costing%'
+--    OR lower(table_name) LIKE '%purchaseorder%' OR lower(table_name) LIKE '%conract%'
+-- ORDER BY table_schema, table_name;
 
 -- c3. Gold catalog (columns and table names)
 SELECT table_schema, table_name, column_name
