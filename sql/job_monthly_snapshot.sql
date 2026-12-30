@@ -11,6 +11,10 @@
 --              repeated on exactly the data it used.
 -- 3. LATEST  - refreshes the "latest" table that the forecast and dashboard read.
 -- 4. LOG     - writes one row per load, for auditing.
+-- 5. SUPPLY  - keeps a monthly copy of the pending deliveries (vwtobegrns) and open purchase
+--              orders (vwopenpurchaseorders). Those views only show TODAY, so without a copy
+--              the shortage projection can never be checked afterwards. From the second copy
+--              on, each month's projection can be compared with what actually arrived.
 --
 -- Safe to re-run: a re-run for the same month replaces that month's snapshot.
 -- Needs a SQL warehouse or DBR 14.1+ (session variables).
@@ -105,3 +109,40 @@ SELECT
   max(CASE WHEN Time_Index = target_ti THEN Sales_Completeness_Ratio END)
 FROM pharma_test.frctest.sales_forecast_input_snapshots
 WHERE Snapshot_Month = target_ti;
+
+-- --------------------------------------------------------------------- 5. SUPPLY
+-- Same day as the forecast reads them, so each copy is exactly what that month's shortage list used.
+CREATE TABLE IF NOT EXISTS pharma_test.frctest.forecast_tobegrn_snapshots
+COMMENT 'Monthly copies of pharma_gold.default.vwtobegrns (pending deliveries). Snapshot_Month = last closed month at load time.'
+AS
+SELECT CAST(NULL AS STRING) AS Snapshot_Month, CAST(NULL AS DATE) AS Snapshot_Date, *
+FROM pharma_gold.default.vwtobegrns
+WHERE 1 = 0;
+
+DELETE FROM pharma_test.frctest.forecast_tobegrn_snapshots
+WHERE Snapshot_Month = target_ti;
+
+INSERT INTO pharma_test.frctest.forecast_tobegrn_snapshots
+SELECT target_ti, current_date(), *
+FROM pharma_gold.default.vwtobegrns;
+
+CREATE TABLE IF NOT EXISTS pharma_test.frctest.forecast_open_po_snapshots
+COMMENT 'Monthly copies of pharma_gold.default.vwopenpurchaseorders. Snapshot_Month = last closed month at load time.'
+AS
+SELECT CAST(NULL AS STRING) AS Snapshot_Month, CAST(NULL AS DATE) AS Snapshot_Date, *
+FROM pharma_gold.default.vwopenpurchaseorders
+WHERE 1 = 0;
+
+DELETE FROM pharma_test.frctest.forecast_open_po_snapshots
+WHERE Snapshot_Month = target_ti;
+
+INSERT INTO pharma_test.frctest.forecast_open_po_snapshots
+SELECT target_ti, current_date(), *
+FROM pharma_gold.default.vwopenpurchaseorders;
+
+-- What was saved this month (shows in the task output)
+SELECT 'pending deliveries' AS copy, count(*) AS rows, count(DISTINCT ItemCode) AS products
+FROM pharma_test.frctest.forecast_tobegrn_snapshots WHERE Snapshot_Month = target_ti
+UNION ALL
+SELECT 'open purchase orders', count(*), NULL
+FROM pharma_test.frctest.forecast_open_po_snapshots WHERE Snapshot_Month = target_ti;

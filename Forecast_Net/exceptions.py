@@ -16,7 +16,8 @@ stock (checked: distributor stock balances to within 0.5 %, ~1.6 months of sales
 Shortages are split by lead time L (months):
     shortage before L  -> cannot be fixed by a new order: EXPEDITE / URGENT
     shortage from L on -> fixable: ORDER THIS MONTH / PLAN (latest order month = shortage month - L)
-Lead time: data/lead_time_master.csv (ItemCode, Lead_Time_Months) if present, else the contract->receipt
+Lead time: data/lead_time_master.csv (ItemCode, Lead_Time_Months; on Databricks vwitem.PlanningPeriodInMonths,
+the SAP planning period) if present, else the contract->receipt
 estimate, else DEFAULT_LEAD_MONTHS. Estimates are biased low; a supply-team master is better.
 SKUs with an open contract use ~1 month: a call-off arrives fast (PO->receipt median 7 days).
 
@@ -30,7 +31,8 @@ Inputs, all known TODAY (no sales of the open/held-out month are read):
 Open contracts are shown for information only (no reliable timing).
 
 This is an operational projection, not a validated model: it cannot be backtested
-because ToBeGRNs exists only for today. Archive ToBeGRNs monthly to change that.
+because ToBeGRNs exists only for today. From January 2027 the monthly job keeps a copy in
+pharma_test.frctest.forecast_tobegrn_snapshots, so later projections can be checked.
 """
 from __future__ import annotations
 
