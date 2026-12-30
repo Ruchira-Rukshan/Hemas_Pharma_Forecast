@@ -28,6 +28,8 @@
         "SELECT\n",
         "  round(100 * sum(abs(Last_Sys_Forecast - Last_Actual)) / sum(Last_Actual), 1)  AS Sys_WAPE,\n",
         "  round(100 * sum(abs(Last_Team_Forecast - Last_Actual)) / sum(Last_Actual), 1) AS Team_WAPE,\n",
+        "  greatest(0, round(100 - 100 * sum(abs(Last_Sys_Forecast - Last_Actual)) / sum(Last_Actual), 1))  AS Sys_Accuracy,\n",
+        "  greatest(0, round(100 - 100 * sum(abs(Last_Team_Forecast - Last_Actual)) / sum(Last_Actual), 1)) AS Team_Accuracy,\n",
         "  count(*)                                                                     AS Products\n",
         "FROM pharma_test.frctest.dash_forecast_table\n",
         "WHERE Last_Actual > 0 AND Last_Sys_Forecast IS NOT NULL AND Last_Team_Forecast IS NOT NULL\n"
@@ -74,20 +76,46 @@
     },
     {
       "name": "acc",
-      "displayName": "Accuracy",
+      "displayName": "Accuracy (all scores)",
       "queryLines": [
         "SELECT * FROM pharma_test.frctest.dash_accuracy\n"
       ]
     },
     {
-      "name": "acc_latest",
-      "displayName": "Latest M+1 accuracy",
+      "name": "acc_overall",
+      "displayName": "Accuracy by month: system vs 3-month average (1 month ahead)",
       "queryLines": [
-        "SELECT WAPE, Bias, Forecast_Month, SKUs\n",
+        "SELECT *\n",
         "FROM pharma_test.frctest.dash_accuracy\n",
-        "WHERE Method = 'Forecast (model)' AND Horizon = 'M+1'\n",
-        "ORDER BY Forecast_Month DESC, Run_Id DESC\n",
-        "LIMIT 1\n"
+        "WHERE Horizon = 'M+1' AND Compare_Type = 'Overall'\n"
+      ]
+    },
+    {
+      "name": "acc_groups",
+      "displayName": "Accuracy by product group (latest month, 1 month ahead)",
+      "queryLines": [
+        "SELECT *\n",
+        "FROM pharma_test.frctest.dash_accuracy\n",
+        "WHERE Horizon = 'M+1' AND Compare_Type = 'Product group'\n",
+        "  AND Forecast_Month = (SELECT max(Forecast_Month) FROM pharma_test.frctest.dash_accuracy WHERE Horizon = 'M+1')\n"
+      ]
+    },
+    {
+      "name": "acc_latest",
+      "displayName": "Latest month accuracy (1 month ahead)",
+      "queryLines": [
+        "SELECT\n",
+        "  max(CASE WHEN Method = 'Forecast (model)' THEN Accuracy END)                           AS Sys_Accuracy,\n",
+        "  max(CASE WHEN Method = '3-month average' THEN Accuracy END)                            AS MA3_Accuracy,\n",
+        "  max(CASE WHEN Method = 'Forecast (model)' THEN Accuracy END)\n",
+        "    - max(CASE WHEN Method = '3-month average' THEN Accuracy END)                        AS Gain,\n",
+        "  max(CASE WHEN Method = 'Forecast (model)' THEN WAPE END)                               AS WAPE,\n",
+        "  max(CASE WHEN Method = 'Forecast (model)' THEN Bias END)                               AS Bias,\n",
+        "  max(CASE WHEN Method = 'Forecast (model)' THEN SKUs END)                               AS SKUs,\n",
+        "  max(Month_Label)                                                                       AS Month_Label\n",
+        "FROM pharma_test.frctest.dash_accuracy\n",
+        "WHERE Horizon = 'M+1'\n",
+        "  AND Forecast_Month = (SELECT max(Forecast_Month) FROM pharma_test.frctest.dash_accuracy WHERE Horizon = 'M+1')\n"
       ]
     }
   ],
@@ -311,8 +339,8 @@
                   "datasetName": "acc_latest",
                   "fields": [
                     {
-                      "name": "wape",
-                      "expression": "MAX(`WAPE`)"
+                      "name": "accuracy",
+                      "expression": "MAX(`Sys_Accuracy`)"
                     }
                   ],
                   "disaggregated": false
@@ -324,15 +352,15 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "wape",
-                  "displayName": "Last month's forecast error (WAPE %)"
+                  "fieldName": "accuracy",
+                  "displayName": "Last month's forecast accuracy %"
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Last month's forecast error (WAPE %)",
+                "title": "Last month's forecast accuracy %",
                 "showDescription": true,
-                "description": "Weighted error of the M+1 forecast on the latest closed month. Lower is better."
+                "description": "100 - average error of last month's forecast, weighted by sales. Higher is better."
               }
             }
           },
@@ -3587,19 +3615,416 @@
       "layout": [
         {
           "widget": {
-            "name": "filter_032",
+            "name": "text_032",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## How accurate is the forecast?\nEvery month the forecast made earlier is checked against what was actually sold. **Accuracy % = 100 - average error**, weighted by sales: 72 % accurate means the forecast was 28 % off on average. Higher is better. The system should beat the simple 3-month average, the quick method a planner could use without a model."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_033",
             "queries": [
               {
-                "name": "filter_acc_Horizon",
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_latest",
+                  "fields": [
+                    {
+                      "name": "sys_acc",
+                      "expression": "MAX(`Sys_Accuracy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sys_acc",
+                  "displayName": "System forecast accuracy %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "System forecast accuracy %",
+                "showDescription": true,
+                "description": "Latest closed month, forecast made one month before. All forecast products."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_034",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_latest",
+                  "fields": [
+                    {
+                      "name": "ma3_acc",
+                      "expression": "MAX(`MA3_Accuracy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "ma3_acc",
+                  "displayName": "Simple 3-month average accuracy %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Simple 3-month average accuracy %",
+                "showDescription": true,
+                "description": "Same month, using the average of the 3 months before as the forecast."
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_035",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_latest",
+                  "fields": [
+                    {
+                      "name": "gain",
+                      "expression": "MAX(`Gain`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "gain",
+                  "displayName": "System better by (points)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "System better by (points)",
+                "showDescription": true,
+                "description": "System accuracy minus 3-month average accuracy. Above 0 = the model adds value."
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_036",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_score",
+                  "fields": [
+                    {
+                      "name": "sys_acc_team",
+                      "expression": "MAX(`Sys_Accuracy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sys_acc_team",
+                  "displayName": "System accuracy % (vs sales team)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "System accuracy % (vs sales team)",
+                "showDescription": true,
+                "description": "Only products that also have a sales team forecast."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_037",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fct_score",
+                  "fields": [
+                    {
+                      "name": "team_acc",
+                      "expression": "MAX(`Team_Accuracy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "team_acc",
+                  "displayName": "Sales team accuracy %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales team accuracy %",
+                "showDescription": true,
+                "description": "Same products, the sales team's latest saved forecast."
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_038",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_latest",
+                  "fields": [
+                    {
+                      "name": "bias",
+                      "expression": "MAX(`Bias`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "bias",
+                  "displayName": "Forecast vs actual sales %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast vs actual sales %",
+                "showDescription": true,
+                "description": "Below 0 = forecast was lower than actual sales, above 0 = higher."
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_039",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_overall",
+                  "fields": [
+                    {
+                      "name": "Month_Label",
+                      "expression": "`Month_Label`"
+                    },
+                    {
+                      "name": "Accuracy %",
+                      "expression": "AVG(`Accuracy`)"
+                    },
+                    {
+                      "name": "Compared",
+                      "expression": "`Compared`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "Month_Label",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Month_Label"
+                },
+                "y": {
+                  "fieldName": "Accuracy %",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Accuracy %"
+                },
+                "color": {
+                  "fieldName": "Compared",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Compared"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Accuracy by month: system vs simple average",
+                "showDescription": true,
+                "description": "Forecast made one month before. One pair of bars per closed month."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_040",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_groups",
+                  "fields": [
+                    {
+                      "name": "Compared",
+                      "expression": "`Compared`"
+                    },
+                    {
+                      "name": "Accuracy %",
+                      "expression": "AVG(`Accuracy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "Compared",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Compared"
+                },
+                "y": {
+                  "fieldName": "Accuracy %",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Accuracy %"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Accuracy by product group (latest month)",
+                "showDescription": true,
+                "description": "Reliability is the label each forecast row carries: trust High rows most."
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 8,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_041",
+            "queries": [
+              {
+                "name": "filter_acc_Months_Ahead",
                 "query": {
                   "datasetName": "acc",
                   "fields": [
                     {
-                      "name": "Horizon",
-                      "expression": "`Horizon`"
+                      "name": "Months_Ahead",
+                      "expression": "`Months_Ahead`"
                     },
                     {
-                      "name": "Horizon_associativity",
+                      "name": "Months_Ahead_associativity",
                       "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
@@ -3609,48 +4034,48 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-single-select",
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
-                    "fieldName": "Horizon",
-                    "displayName": "Horizon",
-                    "queryName": "filter_acc_Horizon"
+                    "fieldName": "Months_Ahead",
+                    "displayName": "How far ahead",
+                    "queryName": "filter_acc_Months_Ahead"
                   }
                 ]
               },
               "frame": {
                 "showTitle": true,
-                "title": "Horizon"
+                "title": "How far ahead"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 0,
+            "y": 15,
             "width": 2,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "text_033",
+            "name": "text_042",
             "multilineTextboxSpec": {
               "lines": [
-                "WAPE = total absolute error / total actual sales. Lower is better. The model should stay below the 3-month average."
+                "**All checks.** \"1 month ahead\" = the forecast made the month before; \"3 months ahead\" = made 3 months before (harder). More months appear after each monthly run."
               ]
             }
           },
           "position": {
             "x": 2,
-            "y": 0,
+            "y": 15,
             "width": 4,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "line_034",
+            "name": "table_043",
             "queries": [
               {
                 "name": "main_query",
@@ -3658,85 +4083,28 @@
                   "datasetName": "acc",
                   "fields": [
                     {
-                      "name": "monthly(Forecast_Month)",
-                      "expression": "DATE_TRUNC(\"MONTH\", `Forecast_Month`)"
+                      "name": "Month_Label",
+                      "expression": "`Month_Label`"
                     },
                     {
-                      "name": "WAPE %",
-                      "expression": "AVG(`WAPE`)"
+                      "name": "Made_In",
+                      "expression": "`Made_In`"
                     },
                     {
-                      "name": "Method",
-                      "expression": "`Method`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "line",
-              "encodings": {
-                "x": {
-                  "fieldName": "monthly(Forecast_Month)",
-                  "scale": {
-                    "type": "temporal"
-                  },
-                  "displayName": "Month"
-                },
-                "y": {
-                  "fieldName": "WAPE %",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "displayName": "WAPE %"
-                },
-                "color": {
-                  "fieldName": "Method",
-                  "scale": {
-                    "type": "categorical"
-                  },
-                  "displayName": "Method"
-                }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Forecast error by month"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "table_035",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "acc",
-                  "fields": [
-                    {
-                      "name": "Forecast_Month",
-                      "expression": "`Forecast_Month`"
+                      "name": "Months_Ahead",
+                      "expression": "`Months_Ahead`"
                     },
                     {
-                      "name": "Horizon",
-                      "expression": "`Horizon`"
+                      "name": "Compared",
+                      "expression": "`Compared`"
                     },
                     {
-                      "name": "Method",
-                      "expression": "`Method`"
+                      "name": "Accuracy",
+                      "expression": "`Accuracy`"
                     },
                     {
-                      "name": "WAPE",
-                      "expression": "`WAPE`"
+                      "name": "Direction",
+                      "expression": "`Direction`"
                     },
                     {
                       "name": "Bias",
@@ -3753,10 +4121,6 @@
                     {
                       "name": "Forecast",
                       "expression": "`Forecast`"
-                    },
-                    {
-                      "name": "Run_Id",
-                      "expression": "`Run_Id`"
                     }
                   ],
                   "disaggregated": true
@@ -3769,7 +4133,7 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "Forecast_Month",
+                    "fieldName": "Month_Label",
                     "booleanValues": [
                       "false",
                       "true"
@@ -3782,22 +4146,21 @@
                     "linkTextTemplate": "{{ @ }}",
                     "linkTitleTemplate": "{{ @ }}",
                     "linkOpenInNewTab": true,
-                    "type": "date",
-                    "displayAs": "datetime",
+                    "type": "string",
+                    "displayAs": "string",
                     "visible": true,
                     "order": 100000,
-                    "title": "Forecast_Month",
-                    "allowSearch": false,
+                    "title": "Month_Label",
+                    "allowSearch": true,
                     "alignContent": "left",
                     "allowHTML": false,
                     "highlightLinks": false,
                     "useMonospaceFont": false,
                     "preserveWhitespace": false,
-                    "displayName": "Month",
-                    "dateTimeFormat": "YYYY-MM"
+                    "displayName": "Month checked"
                   },
                   {
-                    "fieldName": "Horizon",
+                    "fieldName": "Made_In",
                     "booleanValues": [
                       "false",
                       "true"
@@ -3814,17 +4177,17 @@
                     "displayAs": "string",
                     "visible": true,
                     "order": 100001,
-                    "title": "Horizon",
+                    "title": "Made_In",
                     "allowSearch": true,
                     "alignContent": "left",
                     "allowHTML": false,
                     "highlightLinks": false,
                     "useMonospaceFont": false,
                     "preserveWhitespace": false,
-                    "displayName": "Horizon"
+                    "displayName": "Forecast made in"
                   },
                   {
-                    "fieldName": "Method",
+                    "fieldName": "Months_Ahead",
                     "booleanValues": [
                       "false",
                       "true"
@@ -3841,17 +4204,44 @@
                     "displayAs": "string",
                     "visible": true,
                     "order": 100002,
-                    "title": "Method",
+                    "title": "Months_Ahead",
                     "allowSearch": true,
                     "alignContent": "left",
                     "allowHTML": false,
                     "highlightLinks": false,
                     "useMonospaceFont": false,
                     "preserveWhitespace": false,
-                    "displayName": "Method"
+                    "displayName": "How far ahead"
                   },
                   {
-                    "fieldName": "WAPE",
+                    "fieldName": "Compared",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100003,
+                    "title": "Compared",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Forecast / product group"
+                  },
+                  {
+                    "fieldName": "Accuracy",
                     "booleanValues": [
                       "false",
                       "true"
@@ -3867,16 +4257,43 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100003,
-                    "title": "WAPE",
+                    "order": 100004,
+                    "title": "Accuracy",
                     "allowSearch": false,
                     "alignContent": "right",
                     "allowHTML": false,
                     "highlightLinks": false,
                     "useMonospaceFont": false,
                     "preserveWhitespace": false,
-                    "displayName": "WAPE %",
-                    "numberFormat": "#,##0"
+                    "displayName": "Accuracy %",
+                    "numberFormat": "#,##0.0"
+                  },
+                  {
+                    "fieldName": "Direction",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100005,
+                    "title": "Direction",
+                    "allowSearch": true,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Direction"
                   },
                   {
                     "fieldName": "Bias",
@@ -3895,7 +4312,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100004,
+                    "order": 100006,
                     "title": "Bias",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -3903,8 +4320,8 @@
                     "highlightLinks": false,
                     "useMonospaceFont": false,
                     "preserveWhitespace": false,
-                    "displayName": "Bias %",
-                    "numberFormat": "#,##0"
+                    "displayName": "Forecast vs actual %",
+                    "numberFormat": "#,##0.0"
                   },
                   {
                     "fieldName": "SKUs",
@@ -3923,7 +4340,7 @@
                     "type": "integer",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100005,
+                    "order": 100007,
                     "title": "SKUs",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -3950,7 +4367,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100006,
+                    "order": 100008,
                     "title": "Actual",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -3978,7 +4395,7 @@
                     "type": "float",
                     "displayAs": "number",
                     "visible": true,
-                    "order": 100007,
+                    "order": 100009,
                     "title": "Forecast",
                     "allowSearch": false,
                     "alignContent": "right",
@@ -3988,33 +4405,6 @@
                     "preserveWhitespace": false,
                     "displayName": "Forecast units",
                     "numberFormat": "#,##0"
-                  },
-                  {
-                    "fieldName": "Run_Id",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "imageHeight": "",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkOpenInNewTab": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "order": 100008,
-                    "title": "Run_Id",
-                    "allowSearch": true,
-                    "alignContent": "left",
-                    "allowHTML": false,
-                    "highlightLinks": false,
-                    "useMonospaceFont": false,
-                    "preserveWhitespace": false,
-                    "displayName": "Forecast run"
                   }
                 ]
               },
@@ -4026,13 +4416,13 @@
               "withRowNumber": false,
               "frame": {
                 "showTitle": true,
-                "title": "All scores"
+                "title": "All checks"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 9,
+            "y": 17,
             "width": 6,
             "height": 9
           }

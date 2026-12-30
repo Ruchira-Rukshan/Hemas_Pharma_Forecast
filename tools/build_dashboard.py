@@ -23,6 +23,8 @@ DATASETS = {
     "fct_score": ("Last month error: system vs sales team", f"""SELECT
   round(100 * sum(abs(Last_Sys_Forecast - Last_Actual)) / sum(Last_Actual), 1)  AS Sys_WAPE,
   round(100 * sum(abs(Last_Team_Forecast - Last_Actual)) / sum(Last_Actual), 1) AS Team_WAPE,
+  greatest(0, round(100 - 100 * sum(abs(Last_Sys_Forecast - Last_Actual)) / sum(Last_Actual), 1))  AS Sys_Accuracy,
+  greatest(0, round(100 - 100 * sum(abs(Last_Team_Forecast - Last_Actual)) / sum(Last_Actual), 1)) AS Team_Accuracy,
   count(*)                                                                     AS Products
 FROM {S}.dash_forecast_table
 WHERE Last_Actual > 0 AND Last_Sys_Forecast IS NOT NULL AND Last_Team_Forecast IS NOT NULL"""),
@@ -35,12 +37,26 @@ WHERE Last_Budget > 0 AND FY_Budget > 0"""),
     "short": ("Shortages (latest run)", f"SELECT * FROM {S}.dash_shortages"),
     "short_urgent": ("Urgent shortages", f"SELECT * FROM {S}.dash_shortages WHERE Priority = 1"),
     "short_risk": ("Shortages, priority 1-4", f"SELECT * FROM {S}.dash_shortages WHERE Priority <= 4"),
-    "acc": ("Accuracy", f"SELECT * FROM {S}.dash_accuracy"),
-    "acc_latest": ("Latest M+1 accuracy", f"""SELECT WAPE, Bias, Forecast_Month, SKUs
+    "acc": ("Accuracy (all scores)", f"SELECT * FROM {S}.dash_accuracy"),
+    "acc_overall": ("Accuracy by month: system vs 3-month average (1 month ahead)", f"""SELECT *
 FROM {S}.dash_accuracy
-WHERE Method = 'Forecast (model)' AND Horizon = 'M+1'
-ORDER BY Forecast_Month DESC, Run_Id DESC
-LIMIT 1"""),
+WHERE Horizon = 'M+1' AND Compare_Type = 'Overall'"""),
+    "acc_groups": ("Accuracy by product group (latest month, 1 month ahead)", f"""SELECT *
+FROM {S}.dash_accuracy
+WHERE Horizon = 'M+1' AND Compare_Type = 'Product group'
+  AND Forecast_Month = (SELECT max(Forecast_Month) FROM {S}.dash_accuracy WHERE Horizon = 'M+1')"""),
+    "acc_latest": ("Latest month accuracy (1 month ahead)", f"""SELECT
+  max(CASE WHEN Method = 'Forecast (model)' THEN Accuracy END)                           AS Sys_Accuracy,
+  max(CASE WHEN Method = '3-month average' THEN Accuracy END)                            AS MA3_Accuracy,
+  max(CASE WHEN Method = 'Forecast (model)' THEN Accuracy END)
+    - max(CASE WHEN Method = '3-month average' THEN Accuracy END)                        AS Gain,
+  max(CASE WHEN Method = 'Forecast (model)' THEN WAPE END)                               AS WAPE,
+  max(CASE WHEN Method = 'Forecast (model)' THEN Bias END)                               AS Bias,
+  max(CASE WHEN Method = 'Forecast (model)' THEN SKUs END)                               AS SKUs,
+  max(Month_Label)                                                                       AS Month_Label
+FROM {S}.dash_accuracy
+WHERE Horizon = 'M+1'
+  AND Forecast_Month = (SELECT max(Forecast_Month) FROM {S}.dash_accuracy WHERE Horizon = 'M+1')"""),
 }
 
 _n = [0]
@@ -86,15 +102,17 @@ def line(ds, x, y_name, y_expr, color, title, description=None):
                      "frame": frame(title, description)}}
 
 
-def bar(ds, x, y_name, y_expr, title, description=None, sort_desc=True):
-    return {"name": _id("bar"),
-            "queries": [query(ds, [field(x), field(y_name, y_expr)])],
-            "spec": {"version": 3, "widgetType": "bar",
-                     "encodings": {"x": {"fieldName": x, "scale": {"type": "categorical",
-                                                                    **({"sort": {"by": "y-reversed"}} if sort_desc else {})},
-                                         "displayName": x},
-                                   "y": {"fieldName": y_name, "scale": {"type": "quantitative"}, "displayName": y_name}},
-                     "frame": frame(title, description)}}
+def bar(ds, x, y_name, y_expr, title, description=None, sort_desc=True, color=None):
+    fields = [field(x), field(y_name, y_expr)] + ([field(color)] if color else [])
+    enc = {"x": {"fieldName": x, "scale": {"type": "categorical",
+                                           **({"sort": {"by": "y-reversed"}} if sort_desc else {})},
+                 "displayName": x},
+           "y": {"fieldName": y_name, "scale": {"type": "quantitative"}, "displayName": y_name}}
+    spec = {"version": 3, "widgetType": "bar", "encodings": enc, "frame": frame(title, description)}
+    if color:
+        enc["color"] = {"fieldName": color, "scale": {"type": "categorical"}, "displayName": color}
+        spec["mark"] = {"layout": "group"}
+    return {"name": _id("bar"), "queries": [query(ds, fields)], "spec": spec}
 
 
 _TYPES = {"int": ("integer", "number", "right"), "num": ("float", "number", "right"),
@@ -169,8 +187,8 @@ def build() -> dict:
                       "Products short soon with nothing on order"), 4, 2, 2, 3),
         place(line("avf", "Month", "Units", "SUM(`Qty`)", "Series", "Total net sales: actual and forecast",
                    "All forecast products. Forecast months start after the last closed month."), 0, 5, 4, 7),
-        place(counter("acc_latest", "wape", "MAX(`WAPE`)", "Last month's forecast error (WAPE %)",
-                      "Weighted error of the M+1 forecast on the latest closed month. Lower is better."), 4, 5, 2, 3),
+        place(counter("acc_latest", "accuracy", "MAX(`Sys_Accuracy`)", "Last month's forecast accuracy %",
+                      "100 - average error of last month's forecast, weighted by sales. Higher is better."), 4, 5, 2, 3),
         place(counter("acc_latest", "bias", "MAX(`Bias`)", "Bias %",
                       "Negative = forecast below actual sales."), 4, 8, 2, 4),
         place(bar("forecast_m1", "AgencyName", "Units", "SUM(`Forecast_Qty`)",
@@ -257,16 +275,42 @@ def build() -> dict:
             "Shortage list", "Priority 1 = act now. Lost = forecast sales that stock will not cover."), 0, 8, 6, 11),
     ])
     accuracy = page("accuracy", "Accuracy", [
-        place(select_filter("Horizon", "Horizon", ["acc"], multi=False), 0, 0, 2, 2),
-        place(text("WAPE = total absolute error / total actual sales. Lower is better. "
-                   "The model should stay below the 3-month average."), 2, 0, 4, 2),
-        place(line("acc", "Forecast_Month", "WAPE %", "AVG(`WAPE`)", "Method", "Forecast error by month"),
-              0, 2, 6, 7),
+        place(text("## How accurate is the forecast?\n"
+                   "Every month the forecast made earlier is checked against what was actually sold. "
+                   "**Accuracy % = 100 - average error**, weighted by sales: 72 % accurate means the "
+                   "forecast was 28 % off on average. Higher is better. The system should beat the "
+                   "simple 3-month average, the quick method a planner could use without a model."),
+              0, 0, 6, 2),
+        place(counter("acc_latest", "sys_acc", "MAX(`Sys_Accuracy`)", "System forecast accuracy %",
+                      "Latest closed month, forecast made one month before. All forecast products."), 0, 2, 2, 3),
+        place(counter("acc_latest", "ma3_acc", "MAX(`MA3_Accuracy`)", "Simple 3-month average accuracy %",
+                      "Same month, using the average of the 3 months before as the forecast."), 2, 2, 2, 3),
+        place(counter("acc_latest", "gain", "MAX(`Gain`)", "System better by (points)",
+                      "System accuracy minus 3-month average accuracy. Above 0 = the model adds value."),
+              4, 2, 2, 3),
+        place(counter("fct_score", "sys_acc_team", "MAX(`Sys_Accuracy`)", "System accuracy % (vs sales team)",
+                      "Only products that also have a sales team forecast."), 0, 5, 2, 3),
+        place(counter("fct_score", "team_acc", "MAX(`Team_Accuracy`)", "Sales team accuracy %",
+                      "Same products, the sales team's latest saved forecast."), 2, 5, 2, 3),
+        place(counter("acc_latest", "bias", "MAX(`Bias`)", "Forecast vs actual sales %",
+                      "Below 0 = forecast was lower than actual sales, above 0 = higher."), 4, 5, 2, 3),
+        place(bar("acc_overall", "Month_Label", "Accuracy %", "AVG(`Accuracy`)",
+                  "Accuracy by month: system vs simple average",
+                  "Forecast made one month before. One pair of bars per closed month.",
+                  sort_desc=False, color="Compared"), 0, 8, 3, 7),
+        place(bar("acc_groups", "Compared", "Accuracy %", "AVG(`Accuracy`)",
+                  "Accuracy by product group (latest month)",
+                  "Reliability is the label each forecast row carries: trust High rows most."), 3, 8, 3, 7),
+        place(select_filter("Months_Ahead", "How far ahead", ["acc"]), 0, 15, 2, 2),
+        place(text("**All checks.** \"1 month ahead\" = the forecast made the month before; "
+                   "\"3 months ahead\" = made 3 months before (harder). More months appear after each "
+                   "monthly run."), 2, 15, 4, 2),
         place(table("acc", [
-            ("Forecast_Month", "Month", "date"), ("Horizon", "Horizon", "str"), ("Method", "Method", "str"),
-            ("WAPE", "WAPE %", "num"), ("Bias", "Bias %", "num"), ("SKUs", "Products", "int"),
-            ("Actual", "Actual units", "num"), ("Forecast", "Forecast units", "num"),
-            ("Run_Id", "Forecast run", "str")], "All scores"), 0, 9, 6, 9),
+            ("Month_Label", "Month checked", "str"), ("Made_In", "Forecast made in", "str"),
+            ("Months_Ahead", "How far ahead", "str"), ("Compared", "Forecast / product group", "str"),
+            ("Accuracy", "Accuracy %", "pct"), ("Direction", "Direction", "str"), ("Bias", "Forecast vs actual %", "pct"),
+            ("SKUs", "Products", "int"), ("Actual", "Actual units", "num"), ("Forecast", "Forecast units", "num")],
+            "All checks"), 0, 17, 6, 9),
     ])
     return {"datasets": [{"name": k, "displayName": d, "queryLines": [l + "\n" for l in q.split("\n")]}
                          for k, (d, q) in DATASETS.items()],

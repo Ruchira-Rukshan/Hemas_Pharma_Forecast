@@ -103,6 +103,8 @@ def main(out):
     for name, q in ds.items():
         n = len(con.execute(tr(q)).df())
         print(f"dataset {name}: {n} rows")
+        if name.startswith("acc") and os.environ.get("SHOW_ACC"):
+            print(con.execute(tr(q)).df().drop(columns=["Run_Id", "Actuals_Source", "Forecast_Month"], errors="ignore").to_string(index=False))
         assert n > 0, name
     checked = 0
     for p in dash["pages"]:

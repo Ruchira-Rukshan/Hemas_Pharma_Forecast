@@ -145,25 +145,48 @@ SELECT
 FROM pharma_test.frctest.forecast_net_shortages_latest s
 LEFT JOIN pharma_test.frctest.forecast_item_master i ON i.ItemCode = s.ItemCode;
 
--- 4. Accuracy of every scored forecast (lower WAPE = better). MA3 is the simple 3-month average,
---    kept as the yardstick the model has to beat.
+-- 4. Accuracy of every scored forecast. Accuracy % = 100 - WAPE (WAPE = total absolute error / total
+--    actual sales), so 72 % accurate = 28 % off on average. MA3 is the simple 3-month average, kept as
+--    the yardstick the model has to beat. If a forecast month was scored by more than one run made from
+--    the same month (a re-run), only the newest run is kept.
 CREATE OR REPLACE VIEW pharma_test.frctest.dash_accuracy AS
 SELECT
   Run_Id,
   Origin_YM,
+  concat(substr(CAST(Origin_YM AS STRING), 1, 4), '-', substr(CAST(Origin_YM AS STRING), 5, 2)) AS Made_In,
   Horizon,
+  concat(CAST(substr(Horizon, 3) AS STRING),
+         CASE WHEN Horizon = 'M+1' THEN ' month ahead' ELSE ' months ahead' END) AS Months_Ahead,
   to_date(concat(Forecast_Month, '-01'))                     AS Forecast_Month,
+  Forecast_Month                                             AS Month_Label,
   CASE Method WHEN 'Forecast' THEN 'Forecast (model)'
               WHEN 'MA3'      THEN '3-month average'
               ELSE Method END                                AS Method,
+  CASE Method WHEN 'Forecast'                       THEN 'System forecast'
+              WHEN 'MA3'                            THEN 'Simple 3-month average'
+              WHEN 'Forecast (High reliability)'    THEN 'High reliability products'
+              WHEN 'Forecast (Medium reliability)'  THEN 'Medium reliability products'
+              WHEN 'Forecast (Low reliability)'     THEN 'Low reliability products'
+              WHEN 'Forecast (New products)'        THEN 'New products'
+              WHEN 'Forecast (Established products)' THEN 'Established products'
+              ELSE Method END                                AS Compared,
+  CASE WHEN Method IN ('Forecast', 'MA3') THEN 'Overall' ELSE 'Product group' END AS Compare_Type,
   SKUs,
   round(Actual, 0)                                           AS Actual,
   round(Forecast, 0)                                         AS Forecast,
+  greatest(0, round(100 - WAPE, 1))                          AS Accuracy,
   round(WAPE, 1)                                             AS WAPE,
   round(Bias, 1)                                             AS Bias,
+  CASE WHEN Bias < -2 THEN 'Forecast too low'
+       WHEN Bias > 2  THEN 'Forecast too high'
+       ELSE 'About right' END                                AS Direction,
   Actuals_Source
-FROM pharma_test.frctest.forecast_net_scores
-WHERE Method IN ('Forecast', 'MA3', 'Forecast (High reliability)', 'Forecast (Medium reliability)',
+FROM (
+  SELECT *, max(Run_Id) OVER (PARTITION BY Origin_YM) AS newest_run
+  FROM pharma_test.frctest.forecast_net_scores
+) s
+WHERE Run_Id = newest_run
+  AND Method IN ('Forecast', 'MA3', 'Forecast (High reliability)', 'Forecast (Medium reliability)',
                  'Forecast (Low reliability)', 'Forecast (New products)', 'Forecast (Established products)');
 
 -- 5. Sales team forecast (factuploadforecast): the newest saved version for each product and month.
